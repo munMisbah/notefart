@@ -98,9 +98,9 @@ pub(crate) const SECTIONS: &[Section] = &[
                 "Match count",
                 "Shows current position and total up to 100+ (>100 if past 100); navigation stays uncapped.",
             ),
-            ("F6", "In Replace: replace the validated current match."),
+            ("Alt+R", "In Replace: replace the validated current match."),
             (
-                "F7",
+                "Alt+A",
                 "In Replace: replace all; one undo restores the operation.",
             ),
             ("Tab / Shift+Tab", "Switch Find and Replacement fields."),
@@ -115,15 +115,15 @@ pub(crate) const SECTIONS: &[Section] = &[
         title: "Panes and tabs",
         bindings: &[
             (
-                "F8 / F9",
+                "Alt+V / Alt+H",
                 "Split left/right or top/bottom, sharing the active document.",
             ),
             (
-                "F10 / Shift+F10",
+                "Alt+Down / Alt+Up",
                 "Focus the next or previous pane, including hidden panes.",
             ),
             (
-                "F12",
+                "Alt+W",
                 "Close the pane; protect documents losing their final view.",
             ),
             ("Alt+Left/Right", "Switch tabs within the active pane."),
@@ -158,8 +158,8 @@ pub(crate) const SECTIONS: &[Section] = &[
         bindings: &[
             ("Ctrl+B", "Show or hide the explorer."),
             (
-                "F2 / Esc",
-                "Switch explorer/editor focus, or return to the editor.",
+                "Alt+E / Esc",
+                "Show Explorer if hidden and switch explorer/editor focus; Esc returns to the editor.",
             ),
             ("Up/Down/Home/End", "Select a filesystem entry."),
             (

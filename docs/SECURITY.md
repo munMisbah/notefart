@@ -16,7 +16,7 @@ Ancaman utama:
 | Menimpa edit eksternal | Pemeriksaan snapshot disk dan dialog konflik sebelum overwrite |
 | Escape sequence berbahaya | Render kontrol sebagai representasi aman; jangan meneruskan byte file/nama file ke terminal |
 | Eksekusi dari proyek | Tidak menjalankan hook, command, plugin, atau konfigurasi executable secara otomatis |
-| Kebocoran melalui clipboard | Copy eksplisit, backend terlihat, OSC 52 opt-in pada rancangan awal |
+| Kebocoran melalui clipboard | Copy eksplisit, backend terlihat, OSC 52 write-only hanya pada fallback internal Auto |
 | Terminal tertinggal raw mode | Lifecycle guard dan restorasi pada exit/error yang dapat ditangani |
 | Input berukuran ekstrem | Ukur dan batasi pekerjaan/memori; error yang jelas, bukan truncation diam-diam |
 
@@ -105,7 +105,7 @@ UTF-8/BOM dan LF/CRLF dipertahankan. Mixed newline/lone CR dibuka read-only tanp
 - Auto pada sesi SSH memakai internal untuk privasi; akses display forwarding memerlukan pilihan `system` eksplisit. Ketiadaan backend dan kegagalan eksternal terlihat sebagai status, bukan klaim keberhasilan palsu.
 - Cut menghapus seleksi hanya setelah backend terpilih menerima copy. Gagal write mempertahankan sumber; gagal read tidak menyisipkan teks internal yang lama. Input eksternal UTF-8 dibatasi 1 MiB dan ditolak utuh saat tidak valid/oversized; hasil kosong tidak menghapus seleksi.
 - I/O helper mempunyai deadline 2 detik dan reap grace 250 ms setelah terminasi grup proses milik helper; tidak ada pipe/join yang ditunggu tanpa batas. Ini operasi saat aksi pengguna, bukan pekerjaan render/idle; helper owner yang berhasil boleh mempertahankan clipboard sesuai protokol desktop. Batas tersebut bukan jaminan scheduling/syscall OS real-time.
-- OSC 52 belum diimplementasikan. Jika kelak ditambahkan, write memerlukan opt-in dan aksi copy; tidak ada OSC clipboard read otomatis. Ketersediaan serta konfirmasi terminal berbeda-beda.
+- OSC 52 write-only dipakai hanya untuk copy/cut eksplisit ketika `auto` jatuh ke clipboard internal; `--clipboard internal` mematikannya sepenuhnya. Payload base64 tanpa byte kontrol, dibatasi 64 KiB per aksi, ditulis setelah aksi pengguna dan bukan saat seleksi/render. Tidak ada permintaan baca OSC 52 maupun polling. Terminal/multiplexer dapat memblokir atau menyimpan isi; dukungan dan riwayat clipboard berada di luar kendali aplikasi.
 - Tanpa telemetry atau pengiriman isi file pada rancangan awal.
 - Log tidak memuat isi dokumen/clipboard. Path juga berpotensi sensitif; batasi log dan jelaskan lokasi log jika logging ditambahkan.
 - Clipboard internal dan buffer berada di memori proses; belum ada janji secure erase, perlindungan swap, atau perlindungan dari proses lain dengan hak setara.

@@ -26,5 +26,5 @@ icons = "nerd"
 # Tanpa helper/display atau saat sesi SSH terdeteksi, "auto" memakai internal.
 # "internal": clipboard dalam aplikasi saja, tidak mengakses clipboard sistem.
 # "system": meminta backend eksternal; kegagalan ditampilkan, bukan disamarkan.
-# Helper tidak diinstal otomatis. OSC 52 belum didukung.
+# Fallback internal mengirim copy via OSC 52 write-only (64 KiB); terminal dapat mengabaikannya.
 clipboard = "auto"

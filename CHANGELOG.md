@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.1.2 — 2026-12-18
+
+### Copy ke clipboard terminal lewat OSC 52
+
+- Ctrl+C/Ctrl+X kini juga mengirim teks ke clipboard terminal saat `auto` memakai clipboard internal (SSH atau helper clipboard tidak tersedia), sehingga copy tidak lagi berhenti di dalam proses notefart.
+- Payload base64 write-only, maksimum 64 KiB per aksi, dikirim dari event loop setelah aksi eksplisit; `--clipboard internal` mematikan jalur ini dan tidak ada pembacaan OSC 52.
+- Status menyebut `+ terminal (OSC 52)`; pilihan yang melebihi batas dan kegagalan tulis dilaporkan tanpa membatalkan copy internal.
+
+### Ergonomi shortcut aksi rutin
+
+- Ganti F2 dengan Alt+E untuk fokus explorer/editor, termasuk menampilkan explorer yang di-hide bila ruang cukup; Ctrl+B tetap mengatur visibility.
+- Pindahkan split panel ke Alt+V/H, fokus panel ke Alt+Down/Up, dan tutup panel ke Alt+W tanpa mengubah guard dokumen.
+- Ganti F6/F7 di Replace dengan Alt+R/A; hasil aktif tetap divalidasi dan Replace All tetap satu transaksi undo.
+- Perbarui helper klik, tombol dialog, katalog F1/`--help` dan dokumentasi; F1/F3/F4/F5 tetap tersedia, binding F-key lama yang diganti tidak dipertahankan sebagai alias.
+- Padatkan pemisah helper saat lebar terbatas tanpa memotong keycap/label; tombol inti tetap terlihat pada 80 kolom dan aksi Find/Replace tetap terjangkau pada 120 kolom.
+- Rilis 0.1.2 memuat binding Alt dan fallback OSC 52; binary v0.1.1 yang lebih lama tetap memakai F-key lama.
+- Verifikasi terarah GLM melalui atmo lulus: tes App terkait, dua regresi tambahan, renderer, build release, CLI dan TUI tmux/PTY. [Bukti serta batas](docs/ROADMAP.md#hasil-ergonomi-shortcut-rutin); bukan klaim dukungan terminal/OS universal atau rilis baru.
+
 ## 0.1.1 — 2026-11-19
 
 - Tambahkan bootstrap Bash untuk mengunduh latest Release, memverifikasi SHA-256 dan menyiapkan payload privat sebelum menjalankan installer bundle; opsi serta status helper diteruskan dan konfigurasi lama dipertahankan.

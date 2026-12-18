@@ -1,5 +1,5 @@
 use std::{
-    io::{self, IsTerminal, Stdout},
+    io::{self, IsTerminal, Stdout, Write},
     sync::{
         Arc, Once,
         atomic::{AtomicBool, AtomicU8, Ordering},
@@ -14,6 +14,9 @@ use crossterm::{
 };
 use ratatui::{Frame, Terminal, backend::CrosstermBackend};
 use signal_hook::SigId;
+
+/// Maximum copied text forwarded to the terminal clipboard by one OSC 52 write.
+pub(crate) const MAX_OSC52_BYTES: usize = 64 * 1024;
 
 const MODE_RAW: u8 = 1 << 0;
 const MODE_ALT_SCREEN: u8 = 1 << 1;
@@ -182,6 +185,18 @@ impl TerminalSession {
         Ok(())
     }
 
+    /// Forwards copied text to the terminal clipboard with OSC 52.
+    ///
+    /// Write-only: reading the clipboard back over OSC 52 stays unsupported.
+    /// Base64 keeps the payload free of control bytes and the caller bounds the
+    /// text, so a large selection cannot flood the tty. Terminals that ignore
+    /// OSC 52 simply drop the sequence.
+    pub(crate) fn set_terminal_clipboard(&mut self, text: &str) -> io::Result<()> {
+        let mut stdout = io::stdout().lock();
+        write_osc52(&mut stdout, text.as_bytes())?;
+        stdout.flush()
+    }
+
     pub(crate) fn pending_signal(&self) -> Option<TerminationSignal> {
         self.signals.pending()
     }
@@ -204,6 +219,38 @@ impl TerminalSession {
             None => Ok(()),
         }
     }
+}
+
+/// Writes `OSC 52 ; c ; base64 ; ST`, the xterm clipboard write sequence.
+fn write_osc52<W: Write>(out: &mut W, bytes: &[u8]) -> io::Result<()> {
+    out.write_all(b"\x1b]52;c;")?;
+    base64_write(out, bytes)?;
+    out.write_all(b"\x1b\\")
+}
+
+/// Streams standard base64 with padding; no allocation for the encoded text.
+fn base64_write<W: Write>(out: &mut W, bytes: &[u8]) -> io::Result<()> {
+    const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    for group in bytes.chunks(3) {
+        let b0 = u32::from(group[0]);
+        let b1 = group.get(1).copied().map_or(0, u32::from);
+        let b2 = group.get(2).copied().map_or(0, u32::from);
+        let triple = (b0 << 16) | (b1 << 8) | b2;
+        let mut quad = [
+            ALPHABET[(triple >> 18) as usize & 0x3f],
+            ALPHABET[(triple >> 12) as usize & 0x3f],
+            b'=',
+            b'=',
+        ];
+        if group.len() > 1 {
+            quad[2] = ALPHABET[(triple >> 6) as usize & 0x3f];
+        }
+        if group.len() > 2 {
+            quad[3] = ALPHABET[triple as usize & 0x3f];
+        }
+        out.write_all(&quad)?;
+    }
+    Ok(())
 }
 
 /// The editor theme already resolves config/CLI and environment precedence.
@@ -281,12 +328,29 @@ fn restore_active_modes() -> io::Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::use_theme_color_policy;
+    use super::{base64_write, use_theme_color_policy, write_osc52};
     use crate::theme::{ColorMode, Theme, ThemeKind};
     use ratatui::{
         backend::{Backend, CrosstermBackend},
         buffer::Cell,
     };
+
+    #[test]
+    fn osc52_writes_base64_payload_without_control_bytes() {
+        let mut sequence = Vec::new();
+        write_osc52(&mut sequence, b"hello world").unwrap();
+        assert_eq!(sequence, b"\x1b]52;c;aGVsbG8gd29ybGQ=\x1b\\");
+
+        for (input, expected) in [("", ""), ("f", "Zg=="), ("fo", "Zm8="), ("foo", "Zm9v")] {
+            let mut encoded = Vec::new();
+            base64_write(&mut encoded, input.as_bytes()).unwrap();
+            assert_eq!(String::from_utf8(encoded).unwrap(), expected);
+        }
+
+        let mut binary = Vec::new();
+        base64_write(&mut binary, &[0x00, 0xff, 0xfe, 0x80]).unwrap();
+        assert!(binary.iter().all(|byte| !byte.is_ascii_control()));
+    }
 
     #[test]
     fn theme_policy_controls_real_backend_output() {

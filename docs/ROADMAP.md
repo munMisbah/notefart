@@ -268,7 +268,7 @@ Grammar berlisensi beserta pin sumber di `assets/syntaxes/`, notice native di `a
 Batch menambahkan kenyamanan editor teks, bukan fitur IDE atau session restore. Dua worker implementasi memiliki modul/entry point terpisah; integrator meninjau jalur file/clipboard, menghapus tes wording/forwarding, dan menjalankan verifikasi terkoordinasi.
 
 - Preferensi root TOML `theme`, `color`, `icons`, `clipboard`: lokasi XDG/HOME absolut, maksimum 64 KiB UTF-8, tidak ada project config. Prioritas bawaan < file < CLI; `--save-config` menyimpan lalu keluar, bukan membuka editor atau menyimpan buffer.
-- Clipboard Auto memilih Wayland (dua helper), lalu X11; tanpa helper atau pada lingkungan SSH memakai internal. System eksplisit melaporkan kegagalan. Tidak ada akses saat render/idle/seleksi, tidak ada shell/OSC 52. Copy Wayland menyebut MIME UTF-8 agar helper tidak menebak tipe isi.
+- Clipboard Auto memilih Wayland (dua helper), lalu X11; tanpa helper atau pada lingkungan SSH memakai internal. System eksplisit melaporkan kegagalan. Tidak ada akses saat render/idle/seleksi, tidak ada shell. Fallback internal mengirim copy via OSC 52 write-only (64 KiB, tanpa read). Copy Wayland menyebut MIME UTF-8 agar helper tidak menebak tipe isi.
 - Paste eksternal dibatasi 1 MiB dan validasi UTF-8 utuh; read gagal/kosong tidak menyisipkan data internal lama atau menghapus seleksi. Cut gagal tidak menghapus sumber. Deadline helper 2 detik, cleanup grup proses dan reap grace 250 ms; owner clipboard yang sukses dipertahankan.
 
 | Verifikasi | Bukti yang dijalankan |
@@ -824,6 +824,31 @@ Batas: hosted CI/workflow rilis dan API GitHub belum dijalankan; parsing YAML bu
 - History dan kedua tag pra-publikasi disanitasi dengan backup privat; clone lama perlu diselaraskan. Penulisan ulang ref tidak menghapus cache GitHub atau clone lain secara otomatis.
 
 Lisensi proyek tetap belum ditetapkan. Publikasi preview ini tidak memperluas dukungan platform, menghilangkan batas filesystem/terminal, atau menjanjikan audit keamanan universal.
+
+## Hasil ergonomi shortcut rutin
+
+Status: dirilis pada **v0.1.2** dan telah diverifikasi; binary v0.1.1 sebelumnya belum memuat binding ini. Binding serta pengecualian F-key ada di [DESIGN.md](DESIGN.md#shortcut-runtime); Ctrl+shortcut editing, navigasi tab dan resize divider tetap terpisah dari fokus panel.
+
+Verifikasi terarah dilakukan oleh GLM-5.3 Flash melalui jalur atmo (`lab/atmo/zai/glm-5.3-flash`), bukan pengujian security oleh integrator.
+
+| Lingkup | Bukti yang diamati |
+| --- | --- |
+| App | Filter `app::tests::` lulus 91/91; setelah perbaikan, regresi fokus explorer hidden dan klik Replace minimum masing-masing lulus 1/1. Bukan klaim satu putaran suite App penuh setelah seluruh edit. |
+| Renderer | Putaran awal `ui::tests::` lulus 45/46 karena helper kehilangan aksi pada 120 kolom; setelah separator dipadatkan, filter yang sama lulus 46/46 tanpa melemahkan tes. |
+| Build dan CLI | Build release berhasil; `--help` menampilkan katalog Alt dan tidak lagi menawarkan binding F-key yang dipensiunkan. Format Rust diperiksa integrator dan lulus. |
+| TUI nyata | Binary release dijalankan melalui tmux/PTY privat: kedua split, fokus panel, tab, resize, klik helper, F1 suspend/resume modal, Replace keyboard/mouse, undo dan close guard terbukti. Panel yang collapsed dibedakan dengan caption file; Alt+Down/Up menjangkau panel logis tersembunyi sebelum viewport diperbesar. |
+
+Temuan awal Alt+E pada explorer hidden diperbaiki dengan reveal lalu fokus jika ruang cukup, tanpa memindahkan caret/seleksi atau mengubah buffer; ukuran yang tidak muat tetap menolak fokus tersembunyi. Klik Replace di 40×10 memakai match aktif yang sudah divalidasi, mengubah buffer dan menjaga undo; perubahan disk tetap memerlukan Save. Pada 39×9, aksi dialog tersembunyi ditolak.
+
+Batas: hanya host Linux x86_64 dengan tmux/PTY dan input mouse SGR sintetis yang dibuktikan, bukan keyboard/mouse fisik, window manager, seluruh terminal/font/SSH, atau platform tambahan. Input Alt dan mouse harus diteruskan oleh terminal; harness `TERM=dumb` tidak dipakai sebagai bukti mouse. Tidak menjalankan ulang suite repository luas, audit parser/dependency, installer, CI hosted atau publikasi. Tidak ada perubahan engine undo, format sesi, dependency, atau konfigurasi keymap runtime. Driver, sandbox, socket dan log uji sementara sudah dibersihkan; laporan ringkas privat dipertahankan di `/tmp/notefart-routine-shortcuts-qa-report.md`.
+
+## Backlog permintaan pengguna
+
+Status: tema kustom dan dukungan platform tambahan masih direncanakan tanpa jadwal rilis. Revisi shortcut rutin sudah dirilis pada v0.1.2 bersama fallback OSC 52.
+
+1. **Tema kustom.** Tambahkan dukungan tema buatan pengguna melalui palet/token warna semantik, bukan hanya pilihan preset bawaan. Pertahankan pilihan background yang mengikuti terminal.
+2. **Shortcut aksi rutin yang lebih mudah dijangkau — selesai pada v0.1.2.** Fokus explorer/editor memakai Alt+E; split memakai Alt+V/H; panel berikut/sebelumnya memakai Alt+Down/Up; tutup panel memakai Alt+W; Replace current/all memakai Alt+R/A. F1 Help serta F3/F4/F5 tetap tersedia. Helper klik, katalog F1/`--help` dan dokumentasi sudah dimigrasikan; [bukti dan batas verifikasi](#hasil-ergonomi-shortcut-rutin).
+3. **Dukungan platform dan distribusi tambahan.** Tambahkan dukungan **Armbian (Linux), Termux (Android), Arch Linux, Windows dan macOS**. Tentukan matriks OS/arsitektur serta dependensi native, lalu buktikan build, runtime terminal/input, operasi file, konfigurasi/sesi dan jalur packaging/installer pada masing-masing target sebelum menyatakannya didukung.
 
 ## Belum diprioritaskan
 

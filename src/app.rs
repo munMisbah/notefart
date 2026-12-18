@@ -25,7 +25,7 @@ use crate::{
     scrollbar::Scrollbar,
     search::{self, Query},
     session::SessionStore,
-    terminal::TerminalSession,
+    terminal::{MAX_OSC52_BYTES, TerminalSession},
     theme::{ColorMode, IconMode, Options, Theme, ThemeKind},
     ui::{self, ChoiceKind, Dialog, Geometry, PaneScreen, Screen, StatusLevel, TabCaption},
     workspace::{DocumentBuffer, EditViewPolicy, Workspace},
@@ -260,6 +260,8 @@ struct App {
     hit_targets_valid: bool,
     viewport: (u16, u16),
     clipboard: Clipboard,
+    /// Text waiting for an OSC 52 write by the terminal session.
+    terminal_clipboard: Option<String>,
     status: StatusMessage,
     modal: Option<Modal>,
     help_return: Option<Modal>,
@@ -318,6 +320,7 @@ impl App {
             hit_targets_valid: false,
             viewport: (120, 36),
             clipboard,
+            terminal_clipboard: None,
             status,
             modal: None,
             help_return: None,
@@ -1310,9 +1313,10 @@ impl App {
                             value.insert("", MAX_PATH_BYTES);
                             self.invalidate_hit_targets();
                         }
+                        let delivery = self.queue_terminal_clipboard();
                         self.status = StatusMessage::new(
                             StatusLevel::Success,
-                            copy_success_status(cut, target),
+                            copy_success_status(cut, target, delivery),
                         );
                     }
                     Err(error) => {
@@ -1348,9 +1352,10 @@ impl App {
                             }
                             self.invalidate_hit_targets();
                         }
+                        let delivery = self.queue_terminal_clipboard();
                         self.status = StatusMessage::new(
                             StatusLevel::Success,
-                            copy_success_status(cut, target),
+                            copy_success_status(cut, target, delivery),
                         );
                     }
                     Err(error) => {
@@ -2068,7 +2073,7 @@ impl App {
             }
             KeyCode::Enter => self.find_in_active_tab(false),
             KeyCode::F(3) => self.find_in_active_tab(shift),
-            KeyCode::F(6) => {
+            KeyCode::Char('r' | 'R') if alt && !control && !shift => {
                 if replace_mode {
                     self.replace_current_in_active_tab();
                 } else {
@@ -2078,7 +2083,7 @@ impl App {
                     );
                 }
             }
-            KeyCode::F(7) => {
+            KeyCode::Char('a' | 'A') if alt && !control && !shift => {
                 if replace_mode {
                     self.replace_all_in_active_tab();
                 } else {
@@ -2115,6 +2120,30 @@ impl App {
         }
     }
 
+    /// Mirrors an Auto internal copy to the terminal clipboard when possible.
+    fn queue_terminal_clipboard(&mut self) -> TerminalDelivery {
+        if !self.clipboard.uses_terminal_fallback() {
+            return TerminalDelivery::Disabled;
+        }
+        let text = self.clipboard.internal_text();
+        if text.len() > MAX_OSC52_BYTES {
+            return TerminalDelivery::TooLarge;
+        }
+        self.terminal_clipboard = Some(text.to_owned());
+        TerminalDelivery::Queued
+    }
+
+    pub(crate) fn take_terminal_clipboard(&mut self) -> Option<String> {
+        self.terminal_clipboard.take()
+    }
+
+    fn note_terminal_clipboard_error(&mut self, error: &io::Error) {
+        self.status = StatusMessage::new(
+            StatusLevel::Warning,
+            format!("Copied internally; terminal clipboard failed: {error}"),
+        );
+    }
+
     fn copy(&mut self, cut: bool) {
         let Some(view) = self.workspace.active_view() else {
             return;
@@ -2136,14 +2165,17 @@ impl App {
         let text = buf.document.text().slice(range).to_string();
         match self.clipboard.copy(text) {
             Ok(target) => {
+                let delivery = self.queue_terminal_clipboard();
                 if cut {
-                    self.status =
-                        StatusMessage::new(StatusLevel::Success, copy_success_status(true, target));
+                    self.status = StatusMessage::new(
+                        StatusLevel::Success,
+                        copy_success_status(true, target, delivery),
+                    );
                     self.replace_in_active_tab("");
                 } else {
                     self.status = StatusMessage::new(
                         StatusLevel::Success,
-                        copy_success_status(false, target),
+                        copy_success_status(false, target, delivery),
                     );
                 }
             }
@@ -2256,19 +2288,15 @@ impl App {
             self.status = StatusMessage::new(StatusLevel::Info, "Editor focused".into());
             return;
         }
-        if !self.workspace.explorer_visible {
-            self.status = StatusMessage::new(
-                StatusLevel::Warning,
-                "Explorer hidden; press Ctrl+B to show".into(),
-            );
-            return;
-        }
         if !self.explorer_fits_viewport() {
             self.status = StatusMessage::new(
                 StatusLevel::Warning,
                 "Terminal too narrow for explorer".into(),
             );
             return;
+        }
+        if !self.workspace.explorer_visible {
+            self.toggle_explorer();
         }
         self.workspace.explorer_focused = true;
         if !self.show_explorer_issue() {
@@ -2520,7 +2548,7 @@ impl App {
         if !self.workspace.explorer_visible || !self.explorer_fits_viewport() {
             self.status = StatusMessage::new(
                 StatusLevel::Warning,
-                "Explorer hidden on narrow screen; press Esc or F2 for editor".into(),
+                "Explorer hidden on narrow screen; press Esc or Alt+E for editor".into(),
             );
             return;
         }
@@ -2674,6 +2702,30 @@ impl App {
                     self.cycle_tab(1);
                     return;
                 }
+                KeyCode::Up => {
+                    self.cycle_pane(-1);
+                    return;
+                }
+                KeyCode::Down => {
+                    self.cycle_pane(1);
+                    return;
+                }
+                KeyCode::Char('e' | 'E') => {
+                    self.toggle_focus();
+                    return;
+                }
+                KeyCode::Char('v' | 'V') => {
+                    self.split_active_pane(Axis::Columns);
+                    return;
+                }
+                KeyCode::Char('h' | 'H') => {
+                    self.split_active_pane(Axis::Rows);
+                    return;
+                }
+                KeyCode::Char('w' | 'W') => {
+                    self.request_close_active_pane();
+                    return;
+                }
                 _ => {}
             }
         }
@@ -2696,10 +2748,6 @@ impl App {
                     self.open_help();
                     return;
                 }
-                KeyCode::F(2) => {
-                    self.toggle_focus();
-                    return;
-                }
                 KeyCode::F(3) => {
                     self.find_in_active_tab(shift);
                     return;
@@ -2710,22 +2758,6 @@ impl App {
                 }
                 KeyCode::F(5) => {
                     self.refresh_explorer();
-                    return;
-                }
-                KeyCode::F(8) => {
-                    self.split_active_pane(Axis::Columns);
-                    return;
-                }
-                KeyCode::F(9) => {
-                    self.split_active_pane(Axis::Rows);
-                    return;
-                }
-                KeyCode::F(10) => {
-                    self.cycle_pane(if shift { -1 } else { 1 });
-                    return;
-                }
-                KeyCode::F(12) => {
-                    self.request_close_active_pane();
                     return;
                 }
                 _ => {}
@@ -3919,7 +3951,7 @@ impl App {
                     } else {
                         self.status = StatusMessage::new(
                             StatusLevel::Warning,
-                            "Explorer focused; press Esc or F2 to focus editor before pasting"
+                            "Explorer focused; press Esc or Alt+E to focus editor before pasting"
                                 .into(),
                         );
                     }
@@ -4179,11 +4211,25 @@ fn resolve_parent_dir(path: &Path) -> PathBuf {
         _ => std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")),
     }
 }
-fn copy_success_status(cut: bool, target: &'static str) -> String {
-    if cut {
-        format!("Cut to {target}")
-    } else {
-        format!("Copied to {target}")
+/// How a successful copy reached the terminal, if at all.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum TerminalDelivery {
+    /// External backend or explicit internal: nothing to forward.
+    Disabled,
+    Queued,
+    /// Auto fallback text exceeds the per-copy terminal clipboard budget.
+    TooLarge,
+}
+
+fn copy_success_status(cut: bool, target: &'static str, terminal: TerminalDelivery) -> String {
+    let verb = if cut { "Cut to" } else { "Copied to" };
+    match terminal {
+        TerminalDelivery::Disabled => format!("{verb} {target}"),
+        TerminalDelivery::Queued => format!("{verb} {target} + terminal (OSC 52)"),
+        TerminalDelivery::TooLarge => format!(
+            "{verb} {target}; exceeds {} KiB terminal clipboard limit",
+            MAX_OSC52_BYTES / 1024
+        ),
     }
 }
 
@@ -4346,6 +4392,12 @@ fn run_loop(session: &mut TerminalSession, app: &mut App) -> io::Result<()> {
                 skip_pre_render_highlight = true;
             }
         }
+        if let Some(text) = app.take_terminal_clipboard() {
+            if let Err(error) = session.set_terminal_clipboard(&text) {
+                app.note_terminal_clipboard_error(&error);
+                redraw = true;
+            }
+        }
     }
     Ok(())
 }
@@ -4423,6 +4475,114 @@ mod tests {
 
     fn fkey(n: u8) -> KeyEvent {
         KeyEvent::new(KeyCode::F(n), KeyModifiers::NONE)
+    }
+
+    fn alt(code: KeyCode) -> KeyEvent {
+        KeyEvent::new(code, KeyModifiers::ALT)
+    }
+
+    #[test]
+    fn explorer_focus_shortcut_reveals_hidden_sidebar() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("note.txt");
+        std::fs::write(&path, "original").unwrap();
+        let mut app = App::bootstrap(Some(path), internal_options()).unwrap();
+        app.viewport = (80, 24);
+        assert!(!app.workspace.explorer_visible);
+        assert!(!app.workspace.explorer_focused);
+        let doc = app.workspace.active_document().unwrap().id;
+        {
+            let view = app.workspace.active_view_mut().unwrap();
+            view.cursor = 3;
+            view.anchor = Some(1);
+        }
+
+        app.key(alt(KeyCode::Char('e')));
+        assert!(app.workspace.explorer_visible);
+        assert!(app.workspace.explorer_focused);
+        app.key(alt(KeyCode::Char('e')));
+        assert!(app.workspace.explorer_visible);
+        assert!(!app.workspace.explorer_focused);
+        assert_eq!(app.workspace.active_document().unwrap().id, doc);
+        assert_eq!(app.workspace.active_view().unwrap().cursor, 3);
+        assert_eq!(app.workspace.active_view().unwrap().anchor, Some(1));
+        assert_eq!(
+            app.workspace
+                .active_document()
+                .unwrap()
+                .document
+                .text()
+                .to_string(),
+            "original"
+        );
+
+        app.key(ctrl('b'));
+        app.viewport = (20, 6);
+        app.key(alt(KeyCode::Char('e')));
+        assert!(!app.workspace.explorer_visible);
+        assert!(!app.workspace.explorer_focused);
+        assert_eq!(app.workspace.active_document().unwrap().id, doc);
+    }
+
+    #[test]
+    fn routine_alt_shortcuts_respect_modal_scope_and_plain_typing() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut app = test_app(dir.path());
+        app.viewport = (80, 24);
+        app.workspace.explorer_focused = false;
+        app.replace_in_active_tab("original");
+        let pane = app.workspace.active_pane_id();
+        app.key(ctrl('f'));
+        app.search_input("needle", false);
+
+        for code in [
+            KeyCode::Char('e'),
+            KeyCode::Char('v'),
+            KeyCode::Char('h'),
+            KeyCode::Char('w'),
+            KeyCode::Char('r'),
+            KeyCode::Char('a'),
+            KeyCode::Up,
+            KeyCode::Down,
+        ] {
+            app.key(alt(code));
+        }
+        assert!(matches!(
+            app.modal,
+            Some(Modal::Search {
+                replace_mode: false,
+                ..
+            })
+        ));
+        assert_eq!(app.search.query.as_str(), "needle");
+        assert_eq!(app.workspace.active_pane_id(), pane);
+        assert_eq!(app.workspace.panes().len(), 1);
+        assert!(!app.workspace.explorer_focused);
+        assert_eq!(
+            app.workspace
+                .active_document()
+                .unwrap()
+                .document
+                .text()
+                .to_string(),
+            "original"
+        );
+
+        app.key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
+        for ch in ['e', 'v', 'h', 'w', 'r', 'a'] {
+            app.key(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE));
+        }
+        assert_eq!(app.workspace.active_pane_id(), pane);
+        assert_eq!(app.workspace.panes().len(), 1);
+        assert_eq!(
+            app.workspace
+                .active_document()
+                .unwrap()
+                .document
+                .text()
+                .to_string(),
+            "originalevhwra"
+        );
     }
 
     fn set_single_pane_text_area(app: &mut App, text_area: Rect) {
@@ -4542,7 +4702,7 @@ mod tests {
             app.workspace.explorer_root = PathBuf::from(".");
             app.workspace.root_label = ".".into();
             app.workspace.explorer_error = Some("working directory unavailable".into());
-            app.key(fkey(2));
+            app.key(alt(KeyCode::Char('e')));
             assert!(app.workspace.explorer_focused);
             let terminal = draw_frame(&mut app, 80, 24);
             let panel = app.geometry.sidebar_panel.unwrap();
@@ -4583,7 +4743,7 @@ mod tests {
         app.replace_in_active_tab("keep document");
         let revision = app.workspace.active_document().unwrap().document.revision();
         draw_frame(&mut app, 80, 24);
-        app.key(fkey(2));
+        app.key(alt(KeyCode::Char('e')));
         let selected = |app: &App| {
             app.workspace
                 .explorer
@@ -4628,7 +4788,7 @@ mod tests {
         assert!(unavailable.geometry.sidebar_panel.is_some());
         assert!(unavailable.geometry.sidebar.is_none());
         assert!(unavailable.geometry.sidebar_scrollbar.is_none());
-        unavailable.key(fkey(2));
+        unavailable.key(alt(KeyCode::Char('e')));
         assert!(unavailable.workspace.explorer_focused);
         unavailable.key(KeyEvent::new(KeyCode::Backspace, KeyModifiers::NONE));
         assert_eq!(unavailable.workspace.explorer_root, dir.path());
@@ -5536,9 +5696,9 @@ mod tests {
         app.workspace.active_view_mut().unwrap().cursor = 0;
         app.replace_in_active_tab("XYZ");
 
-        // Reopen Replace and press F6 directly -> stale range must be rejected!
+        // Reopen Replace and replace directly: reject the stale range.
         app.key(ctrl('r'));
-        app.key(fkey(6));
+        app.key(alt(KeyCode::Char('r')));
         assert_eq!(
             app.workspace
                 .active_document()
@@ -5553,7 +5713,7 @@ mod tests {
         app.workspace.active_view_mut().unwrap().cursor = 0;
         app.key(fkey(3));
         assert_eq!(app.workspace.active_view().unwrap().selection(), Some(3..6));
-        app.key(fkey(6));
+        app.key(alt(KeyCode::Char('r')));
         assert_eq!(
             app.workspace
                 .active_document()
@@ -5568,8 +5728,8 @@ mod tests {
             Some(11..14)
         );
 
-        // F7 Replace All in one undo step
-        app.key(fkey(7));
+        // Replace All in one undo step.
+        app.key(alt(KeyCode::Char('a')));
         assert_eq!(
             app.workspace
                 .active_document()
@@ -5610,8 +5770,8 @@ mod tests {
         app.key(KeyEvent::new(KeyCode::Tab, KeyModifiers::NONE));
         app.key(KeyEvent::new(KeyCode::Char('z'), KeyModifiers::NONE));
         app.key(fkey(3));
-        app.key(fkey(6));
-        app.key(fkey(7));
+        app.key(alt(KeyCode::Char('r')));
+        app.key(alt(KeyCode::Char('a')));
         assert_eq!(
             app.workspace
                 .active_document()
@@ -5899,7 +6059,7 @@ mod tests {
         std::fs::write(&file, "from tree").unwrap();
 
         let mut app = test_app(dir.path());
-        app.key(fkey(2));
+        app.key(alt(KeyCode::Char('e')));
         assert!(app.workspace.explorer_focused);
 
         // Expand directory and enter file
@@ -5918,11 +6078,11 @@ mod tests {
         );
 
         // Ctrl+B hides explorer without discarding state; Esc returns Explorer->Editor
-        app.key(fkey(2));
+        app.key(alt(KeyCode::Char('e')));
         assert!(app.workspace.explorer_focused);
         app.key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
         assert!(!app.workspace.explorer_focused);
-        app.key(fkey(2));
+        app.key(alt(KeyCode::Char('e')));
         assert!(app.workspace.explorer_focused);
         app.key(ctrl('b'));
         assert!(!app.workspace.explorer_visible);
@@ -5947,7 +6107,7 @@ mod tests {
         let doc_id = app.workspace.active_document().unwrap().id;
         assert!(app.workspace.document(doc_id).unwrap().document.is_dirty());
 
-        app.key(fkey(2));
+        app.key(alt(KeyCode::Char('e')));
         assert!(app.workspace.explorer_focused);
         // Rows are folder-first, so the directory is selected by default.
         app.key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
@@ -6100,7 +6260,7 @@ mod tests {
         std::fs::create_dir(&gone).unwrap();
 
         let mut app = test_app(dir.path());
-        app.key(fkey(2));
+        app.key(alt(KeyCode::Char('e')));
         assert_eq!(
             app.workspace.explorer.as_ref().unwrap().rows()[0].name,
             "gone_dir"
@@ -6385,7 +6545,7 @@ mod tests {
     }
 
     #[test]
-    fn f8_f9_f10_shift_f10_f12_and_alt_shift_arrow_split_navigate_resize_and_close() {
+    fn pane_shortcuts_split_navigate_resize_and_close() {
         let dir = tempfile::tempdir().unwrap();
         let mut app = test_app(dir.path());
         app.viewport = (120, 36);
@@ -6394,8 +6554,8 @@ mod tests {
         app.key(ctrl('n'));
         let v2 = app.workspace.active_view_id();
 
-        // F8 splits Columns: duplicates ONLY active tab (v2), v1 remains in p1
-        app.key(fkey(8));
+        // Split Columns: duplicate ONLY active tab (v2), leaving v1 in p1.
+        app.key(alt(KeyCode::Char('v')));
         let p2 = app.workspace.active_pane_id();
         assert_ne!(p2, p1);
         assert_eq!(app.workspace.pane(p1).unwrap().tabs().len(), 2);
@@ -6410,8 +6570,8 @@ mod tests {
             app.workspace.pane(p1).unwrap().tab(v2).unwrap().document_id
         );
 
-        // F9 splits p2 into Rows -> p3
-        app.key(fkey(9));
+        // Split p2 into Rows -> p3.
+        app.key(alt(KeyCode::Char('h')));
         let p3 = app.workspace.active_pane_id();
         assert_ne!(p3, p2);
         assert_eq!(app.workspace.panes().len(), 3);
@@ -6444,22 +6604,22 @@ mod tests {
         draw_frame(&mut app, 120, 36);
         assert_eq!(app.geometry.pane(p3).unwrap().area.x, col_x_before - 2);
 
-        // F10 / Shift+F10 cycle panes in spatial order: p1 -> p2 -> p3
-        app.key(fkey(10));
+        // Cycle panes in spatial order: p1 -> p2 -> p3.
+        app.key(alt(KeyCode::Down));
         assert_eq!(app.workspace.active_pane_id(), p1);
-        app.key(KeyEvent::new(KeyCode::F(10), KeyModifiers::SHIFT));
+        app.key(alt(KeyCode::Up));
         assert_eq!(app.workspace.active_pane_id(), p3);
 
         // Alt+Left still cycles tabs WITHIN active pane (p1 has v1, v2)
-        app.key(fkey(10));
+        app.key(alt(KeyCode::Down));
         assert_eq!(app.workspace.active_pane_id(), p1);
         assert_eq!(app.workspace.active_view_id(), v2);
         app.key(KeyEvent::new(KeyCode::Left, KeyModifiers::ALT));
         assert_eq!(app.workspace.active_view_id(), v1);
         assert_eq!(app.workspace.active_pane_id(), p1);
 
-        // F12 closes current clean pane
-        app.key(fkey(12));
+        // Close the current clean pane.
+        app.key(alt(KeyCode::Char('w')));
         assert_eq!(app.workspace.panes().len(), 2);
         assert!(app.workspace.pane(p1).is_none());
     }
@@ -6485,7 +6645,7 @@ mod tests {
         app.key(KeyEvent::new(KeyCode::Left, KeyModifiers::ALT));
         assert_eq!(app.workspace.active_view_id(), v1);
         let p1 = app.workspace.active_pane_id();
-        app.key(fkey(8));
+        app.key(alt(KeyCode::Char('v')));
         let p2 = app.workspace.active_pane_id();
         let v2 = app.workspace.active_view_id();
 
@@ -6498,7 +6658,7 @@ mod tests {
         }
 
         // Switch back to p1 and edit at start of doc1
-        app.key(fkey(10));
+        app.key(alt(KeyCode::Down));
         assert_eq!(app.workspace.active_pane_id(), p1);
         app.workspace.active_view_mut().unwrap().cursor = 0;
         app.workspace.active_view_mut().unwrap().anchor = None;
@@ -6519,7 +6679,7 @@ mod tests {
 
         // Redo from p2 updates v1
         app.workspace.view_mut(v1).unwrap().1.cursor = 15;
-        app.key(fkey(10));
+        app.key(alt(KeyCode::Down));
         assert_eq!(app.workspace.active_pane_id(), p2);
         app.key(ctrl('y'));
         assert_eq!(app.workspace.view(v1).unwrap().1.cursor, 22);
@@ -6528,8 +6688,8 @@ mod tests {
         let last_content = app.workspace.document(doc1).unwrap().document.len_chars() - 1;
         app.workspace.view_mut(v2).unwrap().1.cursor = last_content;
 
-        // F7 ReplaceAll ("foo" -> "BARBAZ", +3 chars each) from p1 remaps v2
-        app.key(fkey(10));
+        // Replace All ("foo" -> "BARBAZ", +3 chars each) from p1 remaps v2.
+        app.key(alt(KeyCode::Down));
         assert_eq!(app.workspace.active_pane_id(), p1);
         app.search.query = "foo".into();
         app.search.replacement = "BARBAZ".into();
@@ -6572,7 +6732,7 @@ mod tests {
         app.open_tab_from_path(file_a.clone()).unwrap();
         app.open_tab_from_path(file_b.clone()).unwrap();
         let doc_b = app.workspace.active_document().unwrap().id;
-        app.key(fkey(8)); // split doc_b into pane2
+        app.key(alt(KeyCode::Char('v'))); // Split doc_b into pane2.
         let p2 = app.workspace.active_pane_id();
         app.replace_in_active_tab("modified ");
 
@@ -6604,7 +6764,7 @@ mod tests {
         let doc_id = app.workspace.active_document().unwrap().id;
         app.replace_in_active_tab("shared dirty");
 
-        app.key(fkey(8));
+        app.key(alt(KeyCode::Char('v')));
         let p2 = app.workspace.active_pane_id();
         let v2 = app.workspace.active_view_id();
         assert_eq!(app.workspace.view_count_for_document(doc_id), 2);
@@ -6627,7 +6787,7 @@ mod tests {
     }
 
     #[test]
-    fn f12_close_pane_multi_doc_save_discard_cancel_and_last_pane_blank() {
+    fn close_pane_shortcut_handles_dirty_documents_and_last_pane() {
         let dir = tempfile::tempdir().unwrap();
         let p_save = dir.path().join("save_me.txt");
         std::fs::write(&p_save, "orig").unwrap();
@@ -6635,9 +6795,9 @@ mod tests {
         let mut app = test_app(dir.path());
         // Pane 1 starts with shared dirty doc
         app.replace_in_active_tab("shared");
-        app.key(fkey(8)); // Pane 2 gets shared view; Pane 1 still has it
+        app.key(alt(KeyCode::Char('v'))); // Pane 2 shares the view; Pane 1 retains it.
         // Switch back to Pane 1 and add: clean doc, dirty doc A (untitled), dirty doc B (file-backed)
-        app.key(fkey(10));
+        app.key(alt(KeyCode::Down));
         let pane1 = app.workspace.active_pane_id();
         app.key(ctrl('n')); // clean blank
         app.key(ctrl('n'));
@@ -6647,8 +6807,8 @@ mod tests {
         let doc_b = app.workspace.active_document().unwrap().id;
         app.replace_in_active_tab("new ");
 
-        // F12 on Pane 1: skips shared dirty and clean, prompts doc_a first
-        app.key(fkey(12));
+        // Closing Pane 1 skips shared dirty and clean documents, prompting doc_a first.
+        app.key(alt(KeyCode::Char('w')));
         assert!(matches!(
             app.modal,
             Some(Modal::Unsaved { doc_id, .. }) if doc_id == doc_a
@@ -6668,8 +6828,8 @@ mod tests {
         assert!(app.workspace.pane(pane1).is_some());
         assert!(app.workspace.document(doc_b).unwrap().document.is_dirty());
 
-        // F12 again -> prompts doc_b -> Save -> completes closing Pane 1
-        app.key(fkey(12));
+        // Close again -> prompt doc_b -> Save -> complete closing Pane 1.
+        app.key(alt(KeyCode::Char('w')));
         assert!(matches!(
             app.modal,
             Some(Modal::Unsaved { doc_id, .. }) if doc_id == doc_b
@@ -6680,9 +6840,9 @@ mod tests {
         assert!(app.workspace.document(doc_b).is_none());
         assert_eq!(app.workspace.panes().len(), 1);
 
-        // F12 on the LAST remaining pane (which has dirty shared doc) -> prompts, Discard -> 1 blank, never quits
+        // Closing the last dirty pane prompts; Discard leaves one blank pane, never quits.
         let last_doc = app.workspace.active_document().unwrap().id;
-        app.key(fkey(12));
+        app.key(alt(KeyCode::Char('w')));
         assert!(matches!(
             app.modal,
             Some(Modal::Unsaved { doc_id, .. }) if doc_id == last_doc
@@ -6708,7 +6868,7 @@ mod tests {
         let mut app = test_app(dir.path());
         let shared_doc = app.workspace.active_document().unwrap().id;
         app.replace_in_active_tab("shared dirty");
-        app.key(fkey(8)); // view 2 of shared_doc in pane 2
+        app.key(alt(KeyCode::Char('v'))); // Second shared_doc view in pane 2.
         assert_eq!(app.workspace.view_count_for_document(shared_doc), 2);
 
         app.key(ctrl('n'));
@@ -6748,20 +6908,20 @@ mod tests {
 
         // Refuses split on 20-col screen (12 + 1 + 12 = 25 > 20) without mutating tree
         app.viewport = (20, 20);
-        app.key(fkey(8));
+        app.key(alt(KeyCode::Char('v')));
         assert_eq!(app.workspace.panes().len(), 1);
         assert_eq!(app.status.level, StatusLevel::Warning);
 
         // Refuses vertical split on 6-row screen (compact body 4 < 4 + 1 + 4)
         app.viewport = (80, 6);
-        app.key(fkey(9));
+        app.key(alt(KeyCode::Char('h')));
         assert_eq!(app.workspace.panes().len(), 1);
 
         // Split on 80x24
         app.viewport = (80, 24);
-        app.key(fkey(8));
+        app.key(alt(KeyCode::Char('v')));
         let p2 = app.workspace.active_pane_id();
-        app.key(fkey(10));
+        app.key(alt(KeyCode::Down));
         let p1 = app.workspace.active_pane_id();
         assert_eq!(app.workspace.panes().len(), 2);
 
@@ -6780,8 +6940,8 @@ mod tests {
         // Stored tree & panes are NOT mutated or dropped
         assert_eq!(app.workspace.panes().len(), 2);
 
-        // F10 focuses hidden pane p2 and reveals it
-        app.key(fkey(10));
+        // Focusing hidden pane p2 reveals it.
+        app.key(alt(KeyCode::Down));
         assert_eq!(app.workspace.active_pane_id(), p2);
         draw_frame(&mut app, 16, 24);
         assert!(app.geometry.collapsed);
@@ -6806,7 +6966,7 @@ mod tests {
 
         let p1 = app.workspace.active_pane_id();
         app.viewport = (80, 20);
-        app.key(fkey(8));
+        app.key(alt(KeyCode::Char('v')));
         let p2 = app.workspace.active_pane_id();
 
         draw_frame(&mut app, 80, 20);
@@ -6981,7 +7141,7 @@ mod tests {
         app.open_tab_from_path(path.clone()).unwrap();
         let doc_id = app.workspace.active_document().unwrap().id;
         let v1 = app.workspace.active_view_id();
-        app.key(fkey(8));
+        app.key(alt(KeyCode::Char('v')));
         let v2 = app.workspace.active_view_id();
 
         app.workspace.view_mut(v1).unwrap().1.cursor = 5;
@@ -7023,12 +7183,12 @@ mod tests {
         app.workspace.active_view_mut().unwrap().cursor = 0;
 
         let p1 = app.workspace.active_pane_id();
-        app.key(fkey(8));
+        app.key(alt(KeyCode::Char('v')));
         let p2 = app.workspace.active_pane_id();
         let v2 = app.workspace.active_view_id();
 
         // Find in p1
-        app.key(fkey(10));
+        app.key(alt(KeyCode::Down));
         assert_eq!(app.workspace.active_pane_id(), p1);
         app.search.query = "foo".into();
         app.search.replacement = "baz".into();
@@ -7036,14 +7196,14 @@ mod tests {
         assert_eq!(app.workspace.active_view().unwrap().selection(), Some(0..3));
 
         // Switch to p2 (same document, same revision, even identical selection 0..3!)
-        app.key(fkey(10));
+        app.key(alt(KeyCode::Down));
         assert_eq!(app.workspace.active_pane_id(), p2);
         app.workspace.view_mut(v2).unwrap().1.anchor = Some(0);
         app.workspace.view_mut(v2).unwrap().1.cursor = 3;
 
-        // Pressing F6 in p2 must reject stale match from p1!
+        // Replacing in p2 must reject the stale match from p1.
         app.key(ctrl('r'));
-        app.key(fkey(6));
+        app.key(alt(KeyCode::Char('r')));
         assert_eq!(
             app.workspace
                 .active_document()
@@ -7071,7 +7231,7 @@ mod tests {
         app.open_tab_from_path(path).unwrap();
         let doc_id = app.workspace.active_document().unwrap().id;
         let p1 = app.workspace.active_pane_id();
-        app.key(fkey(8));
+        app.key(alt(KeyCode::Char('v')));
         let p2 = app.workspace.active_pane_id();
 
         app.workspace
@@ -7171,6 +7331,71 @@ mod tests {
             assert_eq!(value.as_str(), "/path/to/new_name.txt");
             assert_eq!(value.selected(), Some("new_name"));
         }
+    }
+
+    #[test]
+    fn ssh_fallback_copy_reaches_terminal_clipboard_and_keeps_internal_paste() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("note.txt");
+        std::fs::write(&path, "hello").unwrap();
+        let mut app = App::bootstrap(Some(path), internal_options()).unwrap();
+        app.clipboard = Clipboard::test_internal_fallback();
+        app.viewport = (80, 24);
+
+        app.key(ctrl('a'));
+        app.key(ctrl('c'));
+        assert_eq!(app.status.level, StatusLevel::Success);
+        assert!(app.status.text.contains("OSC 52"), "{}", app.status.text);
+        assert_eq!(app.take_terminal_clipboard().as_deref(), Some("hello"));
+        assert_eq!(app.take_terminal_clipboard(), None);
+
+        // Collapse the selection to its end before pasting, as a second file would be.
+        app.key(KeyEvent::new(KeyCode::Right, KeyModifiers::NONE));
+        app.key(ctrl('v'));
+        assert_eq!(
+            app.workspace
+                .active_document()
+                .unwrap()
+                .document
+                .text()
+                .to_string(),
+            "hellohello"
+        );
+    }
+
+    #[test]
+    fn explicit_internal_copy_and_oversized_fallback_stay_in_process() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("note.txt");
+        std::fs::write(&path, "hello").unwrap();
+        let mut app = App::bootstrap(Some(path), internal_options()).unwrap();
+        app.viewport = (80, 24);
+        app.key(ctrl('a'));
+        app.key(ctrl('c'));
+        assert!(app.status.text.contains("internal clipboard"));
+        assert_eq!(app.take_terminal_clipboard(), None);
+
+        let path = dir.path().join("big.txt");
+        std::fs::write(&path, "x".repeat(MAX_OSC52_BYTES + 1)).unwrap();
+        let mut app = App::bootstrap(Some(path), internal_options()).unwrap();
+        app.clipboard = Clipboard::test_internal_fallback();
+        app.viewport = (80, 24);
+        app.key(ctrl('a'));
+        app.key(ctrl('c'));
+        assert_eq!(
+            app.status.text,
+            "Copied to internal clipboard; exceeds 64 KiB terminal clipboard limit"
+        );
+        assert_eq!(app.take_terminal_clipboard(), None);
+        assert_eq!(
+            app.workspace
+                .active_document()
+                .unwrap()
+                .document
+                .text()
+                .len_chars(),
+            MAX_OSC52_BYTES + 1
+        );
     }
 
     #[test]
@@ -8424,7 +8649,7 @@ mod tests {
             .mark_saved();
         let p1 = app.workspace.active_pane_id();
         let v1 = app.workspace.active_view_id();
-        app.key(fkey(8));
+        app.key(alt(KeyCode::Char('v')));
         let p2 = app.workspace.active_pane_id();
         let v2 = app.workspace.active_view_id();
         {
@@ -8572,7 +8797,7 @@ mod tests {
         let revision = app.workspace.document(doc_id).unwrap().document.revision();
         let first = app.workspace.active_pane_id();
         app.viewport = (80, 28);
-        app.key(fkey(8));
+        app.key(alt(KeyCode::Char('v')));
         let second = app.workspace.active_pane_id();
         for id in [first, second] {
             let view = app
@@ -8790,7 +9015,7 @@ mod tests {
         app.workspace.active_view_mut().unwrap().cursor = 0;
         let first = app.workspace.active_pane_id();
         app.viewport = (80, 28);
-        app.key(fkey(8));
+        app.key(alt(KeyCode::Char('v')));
         let second = app.workspace.active_pane_id();
         draw_measured_frame(&mut app, 80, 28);
         let old = app
@@ -9085,5 +9310,72 @@ mod tests {
             revision
         );
         assert!(!app.workspace.active_document().unwrap().document.is_dirty());
+    }
+
+    #[test]
+    fn replace_command_clicks_at_minimum_use_alt_actions() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut app = test_app(dir.path());
+        app.viewport = (40, 10);
+        app.workspace.explorer_visible = false;
+        app.workspace.explorer_focused = false;
+        app.replace_in_active_tab("foo foo");
+        app.key(ctrl('r'));
+        app.search_input("foo", false);
+        app.search_input("bar", true);
+        app.key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+
+        for (ch, expected) in [('r', "bar foo"), ('a', "bar bar")] {
+            draw_frame(&mut app, 40, 10);
+            let area = app
+                .geometry
+                .commands
+                .iter()
+                .find(|hit| hit.key == alt(KeyCode::Char(ch)))
+                .unwrap()
+                .area;
+            let mouse = |kind| MouseEvent {
+                kind,
+                column: area.x,
+                row: area.y,
+                modifiers: KeyModifiers::NONE,
+            };
+            app.mouse(
+                mouse(MouseEventKind::Down(MouseButton::Left)),
+                Instant::now(),
+            );
+            app.mouse(mouse(MouseEventKind::Up(MouseButton::Left)), Instant::now());
+            assert_eq!(
+                app.workspace
+                    .active_document()
+                    .unwrap()
+                    .document
+                    .text()
+                    .to_string(),
+                expected
+            );
+        }
+
+        app.key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
+        app.key(ctrl('z'));
+        assert_eq!(
+            app.workspace
+                .active_document()
+                .unwrap()
+                .document
+                .text()
+                .to_string(),
+            "bar foo"
+        );
+        app.key(ctrl('z'));
+        assert_eq!(
+            app.workspace
+                .active_document()
+                .unwrap()
+                .document
+                .text()
+                .to_string(),
+            "foo foo"
+        );
     }
 }

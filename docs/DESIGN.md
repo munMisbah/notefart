@@ -224,13 +224,15 @@ Scrollbar editor menempati jalur satu sel di dalam frame, bukan border pembatas 
 
 Explorer dan F1 memakai scrollbar vertikal dengan gaya yang sama. Rail Explorer hanya sejajar baris tree; parent row dan divider bukan bagian rail. Rail F1 hanya sejajar katalog yang di-wrap, tidak menyempitkan footer Esc/F1. Drag tidak memilih/membuka file atau mengubah field modal yang ditangguhkan; track konten yang muat tidak interaktif. Minimum track dua sel menjaga thumb tetap dapat dipakai. [Kontrak state](ARCHITECTURE.md#scrollbar-explorer-dan-f1).
 
-Explorer yang gagal memuat root tetap menampilkan kartu dengan penyebab dan hint F5 Retry, serta Bksp Up/parent row bila parent diketahui. F2 dapat memfokuskan kartu; helper tidak menawarkan Open tanpa listing atau Up tanpa parent. Pemilihan entri ber-issue menampilkan penyebab di status tanpa perlu membuka file. Mengetik prefix melompat pada row yang sudah dimuat (bukan filter); timeout 900 ms, satu karakter berulang menggilir kecocokan, navigasi/mouse/fokus mereset prefix.
+Explorer yang gagal memuat root tetap menampilkan kartu dengan penyebab dan hint F5 Retry, serta Bksp Up/parent row bila parent diketahui. Alt+E dapat memfokuskan kartu; helper tidak menawarkan Open tanpa listing atau Up tanpa parent. Pemilihan entri ber-issue menampilkan penyebab di status tanpa perlu membuka file. Mengetik prefix melompat pada row yang sudah dimuat (bukan filter); timeout 900 ms, satu karakter berulang menggilir kecocokan, navigasi/mouse/fokus mereset prefix.
 
 Field path/Find/Replace menampilkan `‹`/`›` saat teks berada di luar window (`<`/`>` pada ASCII, termasuk mode tanpa warna). Jika window dasar menyembunyikan teks dan tersedia minimal tiga sel nilai, dua gutter satu sel dipisahkan dari teks; sisi yang tidak overflow kosong. Indikator tidak dapat diklik untuk memindahkan caret/fokus atau ikut terseleksi; prefix tetap terpisah. Dengan satu/dua sel nilai, gutter tidak dibuat agar caret tetap terlihat. Pemotongan sebagian grapheme tetap memakai marker clipping lama; [kontrak byte/hit](ARCHITECTURE.md#keputusan-pemolesan-field-dan-bantuan).
 
 Field memiliki undo/redo lokal: Ctrl+Z, Ctrl+Y atau Ctrl+Shift+Z memulihkan teks serta cursor/seleksi hanya pada field aktif, termasuk sesudah F1. Ctrl+Backspace/Delete menghapus seleksi atau kata sesuai boundary Ctrl+Left/Right. Drag yang ditahan di luar tepi teks memperluas seleksi dan menggeser window tanpa mengubah isi field; release, key, modal/fokus atau resize menghentikannya. Ctrl+Backspace/Ctrl+Shift+Z memerlukan terminal yang mengirim encoding tombol termodifikasi; byte legacy Ctrl+H tetap Backspace. [Kontrak dan batas history](ARCHITECTURE.md#kontrak-ergonomi-field-dan-navigasi-explorer).
 
 ## Shortcut runtime
+
+Tabel ini berlaku sejak v0.1.2; binary v0.1.1 sebelumnya masih memakai binding F-key lama.
 
 | Shortcut | Aksi |
 | --- | --- |
@@ -250,24 +252,26 @@ Field memiliki undo/redo lokal: Ctrl+Z, Ctrl+Y atau Ctrl+Shift+Z memulihkan teks
 | Esc | Batalkan dialog atau mode interaksi sementara, bukan keluar aplikasi |
 | F4 | Save As |
 | Alt+Left/Right atau Ctrl+PageUp/Down | Pindah tab dalam panel aktif |
-| Ctrl+B / F2 | Toggle explorer / pindah fokus explorer-editor |
+| Ctrl+B / Alt+E | Toggle explorer / pindah fokus explorer-editor; Alt+E menampilkan explorer yang di-hide bila ruang cukup |
 | Right/Left, Enter, F5 di explorer | Expand/collapse, buka/toggle, refresh |
 | Ketik prefix di explorer | Lompat ke nama yang cocok; karakter tunggal berulang menggilir kecocokan dengan wrap |
 | Enter/F3 / Shift+F3 | Hasil berikutnya / sebelumnya dengan wrap |
-| F6 / F7 dalam Replace | Ganti hasil aktif / Replace All satu undo |
-| F8 / F9 | Split kiri-kanan / atas-bawah |
-| F10 / Shift+F10 | Fokus panel berikutnya / sebelumnya, termasuk yang sementara tersembunyi |
+| Alt+R / Alt+A dalam Replace | Ganti hasil aktif / Replace All satu undo |
+| Alt+V / Alt+H | Split kiri-kanan / atas-bawah |
+| Alt+Down / Alt+Up | Fokus panel berikutnya / sebelumnya, termasuk yang sementara tersembunyi |
 | Alt+P | Buka Appearance dari editor/explorer; Apply menyimpan lalu menerapkan tampilan |
-| F12 | Tutup panel dengan guard per dokumen |
+| Alt+W | Tutup panel dengan guard per dokumen |
 | Alt+Shift+Left/Right atau Up/Down | Geser divider Columns terdekat dua sel / Rows satu sel |
+
+F2, F6, F7, F8, F9, F10 dan F12 tidak lagi menjalankan aksi aplikasi; tidak ada alias ke binding lama. F1 Help, F3/Shift+F3 untuk pengulangan pencarian, F4 Save As dan F5 refresh tetap tersedia. Alt+Left/Right untuk tab serta Alt+Shift+panah untuk resize tetap berbeda dari perpindahan fokus panel. Terminal harus meneruskan Alt sebagai modifier/Esc-prefix; key yang ditangkap terminal/OS/multiplexer tidak dapat diproses aplikasi.
 
 Ctrl+C tanpa seleksi tidak keluar atau menyalin seluruh dokumen. Modal mengambil input field, bukan meneruskan shortcut editor ke dokumen belakang. Ctrl+H tetap Backspace karena byte terminal sama; Replace memakai Ctrl+R.
 
 Appearance berisi draft tema, mode warna dan profil ikon; tampilan aktual baru berubah saat Apply. Apply menyimpan tiga preferensi visual ke konfigurasi peluncuran yang sama sebelum menerapkannya, sehingga tetap tersedia saat editor dibuka lagi. Tab/Shift+Tab atau Up/Down mengunjungi tiga row lalu Apply/Cancel; Left/Right mengubah nilai row, Space mengganti nilai atau mengaktifkan tombol, Enter/A menerapkan kecuali Enter pada Cancel. Mnemonic t/T, c/C dan i/I memilih row lalu next/previous; uppercase atau Shift bergerak ke pilihan sebelumnya. Mouse memakai aksi yang sama, dan klik Apply tidak bergantung pada tombol yang sebelumnya fokus.
 
-Esc membuang draft; F1 kembali dengan draft/fokus/error yang sama. Simpan gagal mempertahankan modal, draft dan tampilan lama serta menampilkan error, termasuk pada minimum 40×10. Di bawah minimum hanya Esc/F1 dilayani. `--no-config` membuat Apply hanya berlaku untuk run ini dengan hint/status eksplisit. Cycling/Cancel tidak menulis konfigurasi; snapshot sesi, dokumen, seleksi, viewport dan clipboard tidak berubah. Alt+P tidak membuka Appearance di atas dialog lain. F11 tidak diikat aplikasi agar bebas untuk fullscreen/maximize window manager; F12 dan pengaturan font terminal tidak berubah.
+Esc membuang draft; F1 kembali dengan draft/fokus/error yang sama. Simpan gagal mempertahankan modal, draft dan tampilan lama, menampilkan error, termasuk pada minimum 40×10. Di bawah minimum hanya Esc/F1 dilayani. `--no-config` membuat Apply hanya berlaku untuk run ini dengan hint/status eksplisit. Cycling/Cancel tidak menulis konfigurasi; snapshot sesi, dokumen, seleksi, viewport dan clipboard tidak berubah. Alt+P tidak membuka Appearance di atas dialog lain. F11 dan F12 tidak diikat aplikasi; tutup panel memakai Alt+W dan pengaturan font tetap melalui terminal.
 
-Helper memprioritaskan aksi inti, bukan seluruh shortcut split. F1 dan `--help` memakai katalog berkelompok yang sama. Bantuan memakai panah, PageUp/Down, Home/End dan wheel; page mengikuti jumlah baris visual yang benar-benar terlihat. Flow control, font dan protokol terminal masih memerlukan matriks validasi lebih luas.
+Helper memprioritaskan aksi inti, bukan seluruh shortcut split. Bila pemisah lebar tidak muat, jarak antarkelompok dipadatkan menjadi satu spasi sebelum menyembunyikan aksi; keycap dan label tetap utuh. F1 dan `--help` memakai katalog berkelompok yang sama. Bantuan memakai panah, PageUp/Down, Home/End dan wheel; page mengikuti jumlah baris visual yang benar-benar terlihat. Flow control, font dan protokol terminal masih memerlukan matriks validasi lebih luas.
 
 ## Siklus hidup panel dan dokumen
 
@@ -289,7 +293,7 @@ Helper memprioritaskan aksi inti, bukan seluruh shortcut split. F1 dan `--help` 
 
 ## Error dan status
 
-Pesan error menyebut operasi, target, dan tindakan yang bisa dilakukan, tanpa menyembunyikan kegagalan. Open/Save As gagal tetap menyimpan field, caret/selection dan pending Save/Close/Quit untuk retry; Esc membatalkannya. Bedakan “tersalin ke clipboard internal” dengan “tersalin ke clipboard sistem”; kegagalan System tidak menjanjikan paste dari internal. File unsupported tampil dengan alasan, bukan buffer kosong yang tampak berhasil dimuat.
+- Pesan error menyebut operasi, target, dan tindakan yang bisa dilakukan, tanpa menyembunyikan kegagalan. Open/Save As gagal tetap menyimpan field, caret/selection dan pending Save/Close/Quit untuk retry; Esc membatalkannya. Bedakan “tersalin ke clipboard internal” dengan “tersalin ke clipboard sistem”; kegagalan System tidak menjanjikan paste dari internal. Fallback internal `auto` menambahkan `+ terminal (OSC 52)` pada status copy karena teks juga dikirim ke clipboard terminal; seleksi di atas 64 KiB tetap tersalin internal dengan batas yang disebut, dan kegagalan tulis OSC 52 menjadi warning. Mode `internal` eksplisit tidak mengirimnya. File unsupported tampil dengan alasan, bukan buffer kosong yang tampak berhasil dimuat.
 
 Severity status dibawa secara eksplisit, tidak ditentukan dari prefix string. Pesan yang muat tidak dibatasi setengah baris demi path; error/warning mendahului path dan metadata cursor/format opsional. Elisi tengah mempertahankan awal aksi dan akhir penyebab pada batas grapheme. Warning highlight tetap tersimpan pada cache dokumen dan hanya menjadi note tambahan ketika ada ruang; ia tidak mengganti status foreground pada idle tick. Tinggi dock/helper dan area klik tidak berubah.
 
@@ -297,8 +301,8 @@ Severity status dibawa secara eksplisit, tidak ditentukan dari prefix string. Pe
 
 - Header/explorer global, split dua orientasi rekursif dan status/helper/dialog global tersedia. Explorer dan setiap editor memiliki frame penuh dengan judul/ikon; tab/gutter/body berada di dalamnya. Fokus memakai border accent/bold serta `●` atau `*` pada ASCII, bukan warna saja. Tab/close/overflow memakai view ID stabil.
 - Dark/Light/Terminal, auto/truecolor/256/16/none dan Unicode/Nerd/ASCII tersedia melalui CLI. Kontras RGB/xterm-256 diuji; ANSI16/Terminal dikendalikan palet pengguna. Tanpa warna tetap memakai marker, reverse dan bold.
-- Find/Replace literal case-sensitive dengan range hasil terseleksi, wrap, F6 tervalidasi dan F7 satu transaksi undo. Tidak ada regex, case folding atau marker semua hasil. Syntax Rust/Python/JSON dan konteks multiline dibuktikan; parser tidak berjalan dalam draw.
-- Ctrl+N/O menargetkan panel terakhir; dokumen yang sama memakai satu registry/history lintas panel. Ctrl+W menutup view dan hanya meminta guard saat view terakhir dirty. F12 memeriksa seluruh dokumen final dalam panel; Ctrl+Q memeriksa dirty sekali per dokumen. Save gagal tidak meneruskan close/quit; dialog path mempertahankan continuation untuk retry, sementara Esc membatalkannya. Discard berlaku langsung per dokumen, bukan transaksi seluruh rangkaian.
+- Find/Replace literal case-sensitive dengan range hasil terseleksi, wrap, Alt+R tervalidasi dan Alt+A satu transaksi undo. Tidak ada regex, case folding atau marker semua hasil. Syntax Rust/Python/JSON dan konteks multiline dibuktikan; parser tidak berjalan dalam draw.
+- Ctrl+N/O menargetkan panel terakhir; dokumen yang sama memakai satu registry/history lintas panel. Ctrl+W menutup view dan hanya meminta guard saat view terakhir dirty. Alt+W memeriksa seluruh dokumen final dalam panel; Ctrl+Q memeriksa dirty sekali per dokumen. Save gagal tidak meneruskan close/quit; dialog path mempertahankan continuation untuk retry, sementara Esc membatalkannya. Discard berlaku langsung per dokumen, bukan transaksi seluruh rangkaian.
 - Ctrl+S/F4, konflik eksternal dan metadata save tetap memakai kebijakan keamanan. Field path/search/replacement memiliki caret grapheme, Shift selection, Ctrl+A/U, Backspace/Delete, routing clipboard backend terpilih dan klik/drag dengan window mengikuti caret. Ctrl+Z/Y modal tidak mencapai dokumen belakang. CLI mendukung path non-UTF-8.
 - Mouse membuka file/folder, mengaktifkan/menutup tab di panel yang benar, me-resize explorer/split dan memilih teks. Border hanya memfokuskan panel; gutter tetap menavigasi baris. Wheel bekerja di seluruh kartu tanpa mengganti fokus; drag lintas panel tetap dimiliki view asal. Scroll keyboard/autoscroll serta edit menginvalidasi hit stale hingga frame baru tanpa membuang snapshot layout.
 - Wheel horizontal kanan dibatasi oleh lebar sel baris yang terlihat plus ruang caret EOL, bukan menambah offset ke ruang kosong tanpa batas. Lebar dihitung saat aksi wheel, bukan dengan menyalin atau mengindeks seluruh dokumen per frame.
@@ -309,7 +313,7 @@ Redesign terbaru lolos format, 217 unit test dan build. Bukti PTY mencakup neste
 
 ## Interaksi split/shared-view yang tersedia
 
-- F8 split kiri/kanan, F9 atas/bawah; panel baru menampilkan view independen dokumen aktif. F10/Shift+F10 berpindah panel, F12 menutup panel dengan guard per dokumen.
+- Pada batch hybrid awal dan Release v0.1.1, F8/F9 membuat split, F10/Shift+F10 berpindah panel, dan F12 menutup panel dengan guard per dokumen. Source sejak v0.1.2 menggantinya dengan binding Alt pada tabel shortcut runtime di atas; semantik panel dan shared document tidak berubah.
 - Alt+Shift+Left/Right menggeser divider Columns terdekat dua sel; Alt+Shift+Up/Down divider Rows terdekat satu sel. Alt+Left/Right tetap pindah tab dalam panel.
 - Klik/fokus panel menetapkan tujuan Open/New/explorer. Wheel memakai panel di bawah pointer tanpa memindahkan fokus; drag seleksi tetap milik panel asal.
 - Batas jumlah panel mengikuti minimum ruang aktual. Split ditolak jika tree baru tidak muat bahkan tanpa explorer; layar kecil sementara menampilkan panel aktif saja dan restore tree/ratio setelah diperbesar.

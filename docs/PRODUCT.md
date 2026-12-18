@@ -42,7 +42,7 @@ Pengguna utama: orang yang nyaman bekerja di terminal tetapi menginginkan intera
 | Navigasi | Browser explorer dengan parent `..`/Backspace, Enter masuk folder, Left/Right tree expandable, tab per panel dan split/resize panel; explorer tampil saat startup tanpa path/folder, tersembunyi untuk file, dan dapat di-toggle dengan Ctrl+B |
 | Input | Keyboard lengkap; klik, seleksi drag, double-click kata, wheel serta track/thumb scrollbar editor, Explorer dan F1 |
 | Tampilan | Frame tiap panel, ikon kategori bold/solid, background dasar seragam, syntax highlighting, nomor baris, fokus jelas, helper kelompok `[tombol] Aksi` dan bantuan F1; tema/profil ikon mengikuti [DESIGN.md](DESIGN.md) |
-| Clipboard | Internal atau sistem lokal Wayland/X11 jika helper tersedia; status backend/kegagalan jujur, Auto SSH internal, tanpa OSC 52 |
+| Clipboard | Internal atau sistem lokal Wayland/X11 jika helper tersedia; status backend/kegagalan jujur, Auto SSH internal + OSC 52 copy write-only |
 | Keselamatan | Konfirmasi close view terakhir/quit terpisah dan deteksi konflik file eksternal saat save |
 | Preferensi | Tema, warna, ikon dan mode clipboard melalui konfigurasi pengguna; override CLI dan penyimpanan eksplisit, bukan konfigurasi proyek atau snapshot sesi |
 | Sesi | Restore otomatis pada launch tanpa path, termasuk Untitled/dirty; Ctrl+Q menyimpan sesi privat, --no-session dan launch file/folder tetap terpisah |
@@ -75,7 +75,7 @@ Batas jumlah panel ditentukan dari hasil prototipe dan ukuran terminal, bukan an
 ## Keputusan yang masih terbuka
 
 - Persetujuan palet Dark/Light, profil ikon dan rekomendasi font di DESIGN.md; minimum ukuran panel dan batas dukungan terminal. Font diatur melalui terminal, bukan dipasang atau diganti oleh aplikasi.
-- Matriks clipboard lokal/SSH dan default izin OSC 52.
+- Matriks clipboard lokal/SSH untuk OSC 52 write-only, termasuk terminal yang memblokirnya.
 - Shortcut final beserta bentrok dengan terminal atau multiplexer.
 - Batas ukuran file dan strategi dokumen besar.
 - Detail pengelompokan undo dan perilaku seleksi setelah edit dari panel lain.

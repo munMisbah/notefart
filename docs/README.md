@@ -39,7 +39,7 @@ Detail di luar daftar tersebut adalah **usulan**, bukan keputusan final atau jan
 2. Validasi perilaku terminal melalui spike kecil, terutama input, mouse, Unicode, dan clipboard.
 3. Implementasikan bertahap mengikuti roadmap; sebuah tahap selesai hanya setelah perilakunya dibuktikan.
 
-[Rilis publik awal v0.1.1](https://github.com/munMisbah/notefart/releases/tag/v0.1.1) tersedia untuk GNU/Linux x86_64. Belum ada jadwal rilis berikutnya atau komitmen dukungan platform lain. Dependency dikunci di Cargo.lock; versi tersebut bukan klaim versi terbaru.
+[Rilis publik v0.1.2](https://github.com/munMisbah/notefart/releases/tag/v0.1.2) tersedia untuk GNU/Linux x86_64. Tabel shortcut di bawah mengikuti v0.1.2, termasuk binding Alt dan fallback OSC 52. Tema kustom dan dukungan platform tambahan masih berada di [backlog permintaan pengguna](ROADMAP.md#backlog-permintaan-pengguna), tanpa jadwal rilis. Dependency dikunci di Cargo.lock; versi tersebut bukan klaim versi terbaru.
 
 ## CI dan artifact Linux
 
@@ -98,7 +98,7 @@ bash scripts/package.sh --binary target/release/naf --output "$HOME/naf-dist"
 
 Gunakan direktori output milik akun pemanggil, seperti `$HOME/naf-dist`, agar tidak berbenturan dengan arsip milik akun lain pada workspace bersama. Folder sementara atau akun khusus tidak diwajibkan; jangan mengubah ownership/permission folder bersama hanya untuk menimpa arsip lama.
 
-[Workflow draft rilis](../.github/workflows/release.yml) hanya `workflow_dispatch` pada **tag yang sudah ada** dan cocok persis `v` + versi binary/Cargo, misalnya `v0.1.1`. Workflow harus sudah tersedia di default branch; setelah versi/tag disetujui, pilih tag itu pada Actions → Run workflow. Menjalankannya pada branch ditolak. Workflow memanggil Linux CI reusable dari commit yang sama, mengambil artifact dari run yang sama, memeriksa checksum dan memastikan resolusi tag masih cocok dengan commit build tepat sebelum membuat draft Release dengan kedua asset. Job pembuat draft saja memakai `contents: write` dan `actions: read`; tidak mengeksekusi payload paket. Pemeriksaan ini bukan lock tag atomik: hindari force-update, lindungi tag rilis dan tinjau kembali ref/asset sebelum publish.
+[Workflow draft rilis](../.github/workflows/release.yml) hanya `workflow_dispatch` pada **tag yang sudah ada** dan cocok persis `v` + versi binary/Cargo, misalnya `v0.1.2`. Workflow harus sudah tersedia di default branch; setelah versi/tag disetujui, pilih tag itu pada Actions → Run workflow. Menjalankannya pada branch ditolak. Workflow memanggil Linux CI reusable dari commit yang sama, mengambil artifact dari run yang sama, memeriksa checksum dan memastikan resolusi tag masih cocok dengan commit build tepat sebelum membuat draft Release dengan kedua asset. Job pembuat draft saja memakai `contents: write` dan `actions: read`; tidak mengeksekusi payload paket. Pemeriksaan ini bukan lock tag atomik: hindari force-update, lindungi tag rilis dan tinjau kembali ref/asset sebelum publish.
 
 Tidak ada pembuatan tag, penggantian release lama, perubahan visibilitas repo atau publikasi otomatis. Tinjau draft dan keputusan lisensi sebelum publish; lisensi proyek belum ditetapkan dan `Cargo.toml` tetap `publish = false`. `gh`/token API pada mesin pengembangan tidak diperlukan untuk packaging/installer lokal; workflow memakai token GitHub runner. Kontrak CLI resmi: [download artifact](https://cli.github.com/manual/gh_run_download), [draft dan verifikasi tag](https://cli.github.com/manual/gh_release_create), [workflow reusable](https://docs.github.com/en/actions/how-tos/reuse-automations/reuse-workflows).
 
@@ -147,16 +147,16 @@ Tanpa snapshot, launch tanpa argumen membuka tab kosong dan explorer direktori k
 | Esc pada dialog / Ctrl+U pada field | Cancel / kosongkan field |
 | Tab / Shift+Tab / panah pada konfirmasi | Pindah fokus tombol; Enter/Space menjalankan pilihan, fokus awal Cancel; mnemonic tetap tersedia |
 | Alt+Left/Right / Ctrl+PageUp/Down | Pindah tab dalam panel aktif; overflow/close dapat diklik |
-| Ctrl+B / F2 / Esc | Tampilkan/sembunyikan explorer / pindah fokus / kembali ke editor |
+| Ctrl+B / Alt+E / Esc | Toggle visibility / fokus explorer-editor (tampilkan explorer yang hidden bila muat) / kembali ke editor |
 | Panah, Home/End, PageUp/Down di explorer | Navigasi tree; Right/Left expand/collapse, Enter masuk folder atau buka file, F5 refresh |
 | Backspace / klik `..` di explorer | Naik ke folder induk; tidak melakukan apa-apa di filesystem root `/` |
 | Ctrl+F / Ctrl+R | Find / Replace literal, case-sensitive pada dokumen aktif |
 | Enter atau F3 / Shift+F3 | Hasil berikutnya / sebelumnya, wrap; F3 mengulang query setelah dialog ditutup |
-| F6 / F7 dalam Replace | Ganti hasil aktif / ganti semua; Replace All satu langkah undo |
+| Alt+R / Alt+A dalam Replace | Ganti hasil aktif / ganti semua; Replace All satu langkah undo |
 | Tab / Shift+Tab di Find/Replace | Pindah field; paste mendukung query dan replacement multiline |
-| F8 / F9 | Split kiri-kanan / atas-bawah, membuka view independen dokumen aktif |
-| F10 / Shift+F10 | Panel berikutnya / sebelumnya |
-| F12 | Tutup panel; periksa setiap dokumen yang kehilangan view terakhir |
+| Alt+V / Alt+H | Split kiri-kanan / atas-bawah, membuka view independen dokumen aktif |
+| Alt+Down / Alt+Up | Panel berikutnya / sebelumnya |
+| Alt+W | Tutup panel; periksa setiap dokumen yang kehilangan view terakhir |
 | Alt+Shift+Left/Right / Up/Down | Saat editor fokus, geser split terdekat dua kolom / satu baris; saat explorer fokus, Left/Right mengubah lebarnya dua kolom. Divider juga dapat di-drag |
 
 Ctrl+H tetap Backspace karena byte terminalnya sama; Replace memakai **Ctrl+R**. Field path, pencarian, dan penggantian maksimum 4096 byte UTF-8 setelah normalisasi/replacement seleksi. Hasil aktif memakai seleksi editor, bukan penandaan semua hasil sekaligus. Pencarian tidak memakai regex atau case folding.
@@ -187,7 +187,7 @@ Save As ke target existing meminta konfirmasi, termasuk path dokumen sendiri mes
 
 Menutup satu view dirty tanpa prompt jika view lain masih ada. Tab terakhir pada panel non-terakhir menutup panel tersebut; panel terakhir mendapat blank baru. Close panel memeriksa semua dokumen unik yang kehilangan view terakhir; quit memeriksa setiap dokumen dirty sekali, bukan sekali per view.
 
-Minimum editor tunggal compact **12×6 sel**; minimum tiap panel lebar max(12, digit gutter + 5), tinggi 4 baris termasuk border, tab dan satu baris teks. Header/dock penuh memerlukan lebar ≥40, tinggi ≥18 dan seluruh tree masih muat setelah dekorasi. Jika tidak, chrome global dipadatkan dahulu. Split mengikuti minimum subtree dan ditolak jika tree baru tidak muat bahkan dengan chrome compact tanpa explorer. Saat resize, explorer disembunyikan jika perlu; bila tree tetap tidak muat hanya panel aktif ditampilkan sementara. F10 tetap menjangkau panel tersembunyi; tree/ratio/view pulih saat diperbesar. Dialog umum minimum 20×6, Find/Replace 40×10; aksi tersembunyi ditolak dan Esc membatalkan. Bantuan dapat di-scroll pada 20×6; di bawahnya tersedia petunjuk resize dan kembali dengan Esc/F1.
+Minimum editor tunggal compact **12×6 sel**; minimum tiap panel lebar max(12, digit gutter + 5), tinggi 4 baris termasuk border, tab dan satu baris teks. Header/dock penuh memerlukan lebar ≥40, tinggi ≥18 dan seluruh tree masih muat setelah dekorasi. Jika tidak, chrome global dipadatkan dahulu. Split mengikuti minimum subtree dan ditolak jika tree baru tidak muat bahkan dengan chrome compact tanpa explorer. Saat resize, explorer disembunyikan jika perlu; bila tree tetap tidak muat hanya panel aktif ditampilkan sementara. Alt+Down/Up tetap menjangkau panel tersembunyi; tree/ratio/view pulih saat diperbesar. Dialog umum minimum 20×6, Find/Replace 40×10; aksi tersembunyi ditolak dan Esc membatalkan. Bantuan dapat di-scroll pada 20×6; di bawahnya tersedia petunjuk resize dan kembali dengan Esc/F1.
 
 Batas 20×6 merupakan minimum dasar dialog, bukan jaminan semua konfirmasi muat. Seluruh pesan dan tombol Choices harus terlihat sebelum mnemonic atau klik diaktifkan; jika tidak, dialog menampilkan Resize/Esc. Notice editor yang terlalu kecil memprioritaskan `Ctrl+Q` atau `^Q` agar instruksi keluar tidak hilang karena elisi.
 
@@ -216,10 +216,10 @@ clipboard = "auto"
 - `--config PATH`: pilih file konfigurasi eksplisit; gunakan bersama `--save-config` untuk membuat file baru.
 - `--no-config`: abaikan konfigurasi, termasuk untuk memulihkan startup dari file konfigurasi yang rusak.
 - File konfigurasi maksimum 64 KiB, UTF-8, hanya empat key string di atas. Salah tipe/key/nilai gagal sebelum raw mode; tidak menjalankan command/plugin. Penyimpanan atomik, bukan penulisan ke file dokumen.
-- Clipboard `auto`: Wayland memakai `wl-copy` + `wl-paste` dari paket `wl-clipboard`; X11 memakai `xclip` pada selection CLIPBOARD. Jika backend lokal tidak tersedia atau sesi SSH terdeteksi, gunakan internal dan tampilkan alasannya.
+- Clipboard `auto`: Wayland memakai `wl-copy` + `wl-paste` dari paket `wl-clipboard`; X11 memakai `xclip` pada selection CLIPBOARD. Jika backend lokal tidak tersedia atau sesi SSH terdeteksi, gunakan internal, tampilkan alasannya, dan kirim copy sebagai OSC 52 write-only ke terminal (maksimum 64 KiB).
 - Clipboard `internal`: tidak mengakses clipboard sistem. `system`: meminta backend eksternal dan menampilkan kegagalan bila tidak tersedia; tidak menyamar sebagai copy sistem yang sukses.
 - Tidak ada pembacaan clipboard berkala atau penulisan saat seleksi. Kegagalan cut eksternal mempertahankan teks; kegagalan paste tidak menyisipkan clipboard internal yang lama. Paste eksternal maksimum 1 MiB, UTF-8, ditolak utuh jika tidak valid/terlalu besar; clipboard kosong tidak mengganti seleksi.
-- OSC 52 belum tersedia. Di SSH, paste terminal tetap dapat dipakai; `--clipboard system` adalah pilihan eksplisit jika display forwarding memang tersedia.
+- OSC 52 hanya menulis (copy) dan hanya pada fallback internal dari `auto`; `--clipboard internal` mematikan jalur itu sepenuhnya. Tidak ada permintaan baca OSC 52, sehingga paste dari clipboard terminal tetap memakai bracketed paste. Terminal atau multiplexer yang memblokir OSC 52 mengabaikan urutannya; `--clipboard system` tetap pilihan eksplisit bila display forwarding tersedia. Tulis yang gagal dilaporkan sebagai warning tanpa membatalkan copy internal.
 
 Batch clipboard/preferensi dibuktikan lewat tes terarah dan **11 sesi PTY**, termasuk probe: X11 dengan Xvfb+xclip, Wayland dengan Sway headless+wl-clipboard, preferensi Nerd tanpa flag, override CLI tanpa menulis file, dialog, shared undo, resize, invalid/oversized/empty paste, helper timeout dan recovery konfigurasi. Seluruh sesi keluar 0 dan memulihkan terminal. Ini bukan klaim matriks emulator/font fisik atau koneksi SSH nyata; rincian di [ROADMAP.md](ROADMAP.md).
 
@@ -310,7 +310,7 @@ File ini fixture visual, bukan frontend yang dipasang/dijalankan Notefart. Gramm
 - File baru dibuat dengan mode 0600. Replacement mempertahankan mode/uid/gid/xattrs/ACL atau menolak jika tidak bisa menjaganya. Save langsung ke symlink/hard link ditolak; gunakan Save As ke file regular baru. Lihat [SECURITY.md](SECURITY.md).
 - Save bersifat sinkron, bukan background; filesystem lambat dapat menahan interaksi. Race final check→rename tidak dieliminasi sepenuhnya.
 - Tidak ada autosave/crash recovery. Signal terminasi tidak menyimpan edit; SIGKILL, suspend eksternal, atau hilangnya terminal tidak menjamin restorasi.
-- Clipboard sistem membutuhkan `wl-clipboard` pada Wayland atau `xclip` pada X11; aplikasi tidak menginstalnya otomatis. OSC 52 belum tersedia. Paste terminal tetap tersedia dan clipboard internal dapat dipilih eksplisit.
+- Clipboard sistem membutuhkan `wl-clipboard` pada Wayland atau `xclip` pada X11; aplikasi tidak menginstalnya otomatis. Fallback internal `auto` mengirim copy lewat OSC 52 write-only (64 KiB), sedangkan `--clipboard internal` mematikannya. Paste terminal tetap tersedia dan clipboard internal dapat dipilih eksplisit.
 - Editor diuji di PTY Linux, backend terminal Orca langsung, client tmux 3.5a yang benar-benar di-attach, serta koneksi SSH nyata ke sshd loopback terisolasi. Matriks GUI memakai xfce4-terminal/VTE di Xvfb virtual, dengan profil Dark/Light/Terminal/none dan ikon Nerd/Unicode/ASCII. Ini aplikasi/emulator aktual, bukan layar atau input fisik pengguna; SSH non-loopback dan OS lain belum dibuktikan. [Metode dan batas](ROADMAP.md#hasil-p1-aksesibilitas-dan-pencarian).
 - Pada tmux dengan prefix bawaan Ctrl+B, tekan **Ctrl+B dua kali** untuk mengirim satu Ctrl+B ke `naf` (hide/unhide explorer). Satu Ctrl+B ditangani tmux; keymap tmux pengguna tidak diubah aplikasi.
 - Kontras token Dark/Light truecolor dan xterm-256 diperiksa unit test; canvas mengikuti background terminal. Palet ANSI16/Terminal, wallpaper/transparansi serta fallback glyph/font client tetap dikendalikan pengguna dan tidak menjamin rasio kontras universal.

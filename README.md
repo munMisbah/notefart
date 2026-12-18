@@ -2,7 +2,7 @@
 
 Editor teks terminal yang familiar, tanpa mode editing wajib. Gunakan keyboard atau mouse untuk membuka file, membagi panel, dan mengedit beberapa dokumen dalam satu workspace.
 
-**v0.1.1** adalah versi awal/preview untuk GNU/Linux x86_64. [Binary dan checksum sudah tersedia di Release publik](https://github.com/munMisbah/notefart/releases/tag/v0.1.1).
+**v0.1.2** adalah versi preview untuk GNU/Linux x86_64. [Binary dan checksum sudah tersedia di Release publik](https://github.com/munMisbah/notefart/releases/tag/v0.1.2).
 
 [Keunggulan](#keunggulan) · [Instalasi](#instalasi) · [Mulai cepat](#mulai-cepat) · [Konfigurasi](#konfigurasi) · [Batasan](#batasan) · [Dokumentasi](#dokumentasi)
 
@@ -46,12 +46,12 @@ Nerd Font harus disediakan dan dipilih sendiri di terminal; installer tidak mema
 
 ### Bundle offline atau build source
 
-Unduh `naf-linux-x86_64.tar.gz` dan `naf-linux-x86_64.tar.gz.sha256` dari [Release v0.1.1](https://github.com/munMisbah/notefart/releases/tag/v0.1.1). Alternatif artifact CI tersedia di [Actions](https://github.com/munMisbah/notefart/actions): artifact berupa ZIP browser; ekstrak ZIP terlebih dahulu untuk mendapatkan kedua file.
+Unduh `naf-linux-x86_64.tar.gz` dan `naf-linux-x86_64.tar.gz.sha256` dari [Release v0.1.1](https://github.com/munMisbah/notefart/releases/tag/v0.1.2). Alternatif artifact CI tersedia di [Actions](https://github.com/munMisbah/notefart/actions): artifact berupa ZIP browser; ekstrak ZIP terlebih dahulu untuk mendapatkan kedua file.
 
 **Dari source:** clone repository, lalu build dengan Rust/Cargo melalui [rustup](https://rustup.rs), compiler C, dan `pkg-config` yang tersedia. `rust-toolchain.toml` memilih Rust 1.99.1; rustup akan mengunduhnya bila diperlukan.
 
 ```sh
-git clone --branch v0.1.1 --depth 1 https://github.com/munMisbah/notefart.git
+git clone --branch v0.1.2 --depth 1 https://github.com/munMisbah/notefart.git
 cd notefart
 cargo build --locked --release --bin naf
 bash scripts/package.sh --binary target/release/naf --output "$HOME/naf-dist"
@@ -101,6 +101,8 @@ naf --no-session    # jalankan tanpa membaca atau menulis snapshot sesi default
 
 `naf` tanpa path menampilkan explorer dan memulihkan snapshot dari exit normal jika tersedia. `naf FILE` atau `naf DIR` tidak membaca atau menulis snapshot default. Gunakan `naf --help` untuk opsi lengkap.
 
+**Shortcut sejak v0.1.2:** tabel di bawah memakai binding baru. Binary v0.1.1 yang lebih lama masih memakai F2 untuk fokus explorer, F6/F7 untuk Replace, serta F8/F9/F10/F12 untuk panel; rujuk `naf --help` atau F1 pada binary yang dipakai.
+
 | Tombol | Aksi |
 | --- | --- |
 | `F1` | Bantuan lengkap |
@@ -109,9 +111,11 @@ naf --no-session    # jalankan tanpa membaca atau menulis snapshot sesi default
 | `Ctrl+Q` | Keluar; pada sesi default, simpan snapshot sesi |
 | `Ctrl+Z` / `Ctrl+Y` | Undo / redo |
 | `Ctrl+F` / `Ctrl+R` | Cari / ganti teks |
-| `Ctrl+B` / `F2` | Tampilkan atau sembunyikan explorer / pindah fokus |
-| `F8` / `F9` | Split kiri–kanan / atas–bawah |
-| `F10` / `F12` | Panel berikutnya / tutup panel |
+| `Alt+R` / `Alt+A` di Replace | Ganti hasil aktif / ganti semua |
+| `Ctrl+B` / `Alt+E` | Toggle explorer / pindah fokus; Alt+E menampilkan explorer yang di-hide bila muat |
+| `Alt+V` / `Alt+H` | Split kiri–kanan / atas–bawah |
+| `Alt+Down` / `Alt+Up` | Panel berikutnya / sebelumnya |
+| `Alt+W` | Tutup panel |
 | `Alt+P` | Buka Appearance |
 
 ## Konfigurasi
@@ -136,7 +140,7 @@ Latar kanvas mengikuti terminal; transparansi dan blur diatur di terminal, bukan
 - File dibaca sebagai UTF-8 dengan batas load/save 64 MiB. LF, CRLF, dan BOM didukung; newline campuran atau lone CR hanya baca. UTF-8 tidak valid, NUL, dan file non-regular ditolak.
 - Notefart adalah editor teks, bukan IDE: LSP/autocomplete, debugger, plugin, terminal embedded, soft wrap, dan encoding tambahan belum tersedia.
 - Snapshot sesi dari exit normal **bukan autosave atau crash recovery** dan tidak menyimpan file sumber. Snapshot dapat memuat teks belum disimpan dalam plaintext tanpa enkripsi; gunakan `--no-session` untuk tidak menyentuh snapshot default.
-- Clipboard sistem memerlukan helper lokal: `wl-copy` dan `wl-paste` untuk Wayland atau `xclip` untuk X11. Dalam SSH, mode `auto` menggunakan clipboard internal; OSC 52 belum tersedia.
+- Clipboard sistem memerlukan helper lokal: `wl-copy` dan `wl-paste` untuk Wayland atau `xclip` untuk X11. Jika `auto` jatuh ke clipboard internal (sesi SSH atau helper tidak ada), hasil copy juga dikirim ke clipboard terminal lewat OSC 52 (write-only, maksimum 64 KiB) sehingga Ctrl+C tetap berguna di terminal yang mendukungnya. Mode `internal` eksplisit tidak mengirim OSC 52, dan membaca clipboard lewat OSC 52 tidak didukung; pakai bracketed paste terminal.
 - Tag Git saja tidak menyediakan binary. Workflow Release menghasilkan draft yang perlu dipublikasikan secara manual; jangan menganggap asset publik tersedia sebelum memeriksanya.
 
 ## Dokumentasi

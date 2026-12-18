@@ -1815,7 +1815,7 @@ const EXPLORER_HELPER_ACTIONS: &[HelperAction] = &[
     helper_action("[F1]", "Help", KeyCode::F(1), KeyModifiers::NONE),
     helper_action("[Enter]", "Open", KeyCode::Enter, KeyModifiers::NONE),
     helper_action("[Bksp]", "Up", KeyCode::Backspace, KeyModifiers::NONE),
-    helper_action("[F2]", "Editor", KeyCode::F(2), KeyModifiers::NONE),
+    helper_action("[Alt+E]", "Editor", KeyCode::Char('e'), KeyModifiers::ALT),
     helper_action("[F5]", "Refresh", KeyCode::F(5), KeyModifiers::NONE),
     helper_action(
         "[Ctrl+O]",
@@ -1840,8 +1840,8 @@ const EDITOR_HELPER_ACTIONS: &[HelperAction] = &[
         KeyCode::Char('q'),
         KeyModifiers::CONTROL,
     ),
-    helper_action("[F2]", "Files", KeyCode::F(2), KeyModifiers::NONE),
-    helper_action("[F10]", "Pane", KeyCode::F(10), KeyModifiers::NONE),
+    helper_action("[Alt+E]", "Files", KeyCode::Char('e'), KeyModifiers::ALT),
+    helper_action("[Alt+Down]", "Pane", KeyCode::Down, KeyModifiers::ALT),
     helper_action(
         "[Ctrl+S]",
         "Save",
@@ -1961,13 +1961,6 @@ fn draw_helper(
             }
     });
 
-    let sep = if model.icons == IconMode::Ascii {
-        " | "
-    } else {
-        " · "
-    };
-    let sep_w = 3u16;
-
     let key_style = Style::default()
         .bg(theme.canvas)
         .fg(theme.accent)
@@ -1982,14 +1975,26 @@ fn draw_helper(
         return;
     }
 
-    let total_width = actions
+    let (group_width, action_count) = actions
         .clone()
-        .enumerate()
-        .fold(0u16, |acc, (idx, action)| {
-            let gw = helper_group_width(action);
-            acc.saturating_add(if idx == 0 { gw } else { sep_w + gw })
+        .fold((0u16, 0u16), |(width, count), action| {
+            (width.saturating_add(helper_group_width(action)), count + 1)
         });
-    let all_fit = total_width <= avail;
+    let separators = action_count.saturating_sub(1);
+    let full_width = group_width.saturating_add(separators.saturating_mul(3));
+    let (sep, sep_w, all_fit) = if full_width <= avail {
+        (
+            if model.icons == IconMode::Ascii {
+                " | "
+            } else {
+                " · "
+            },
+            3u16,
+            true,
+        )
+    } else {
+        (" ", 1u16, group_width.saturating_add(separators) <= avail)
+    };
     let mut first = true;
 
     for action in actions {
@@ -2537,8 +2542,8 @@ fn draw_dialog(
                 &[
                     ("F3 Next", KeyCode::F(3), KeyModifiers::NONE),
                     ("S-F3 Prev", KeyCode::F(3), KeyModifiers::SHIFT),
-                    ("F6 Replace", KeyCode::F(6), KeyModifiers::NONE),
-                    ("F7 All", KeyCode::F(7), KeyModifiers::NONE),
+                    ("Alt+R Replace", KeyCode::Char('r'), KeyModifiers::ALT),
+                    ("Alt+A All", KeyCode::Char('a'), KeyModifiers::ALT),
                     ("Tab Field", KeyCode::Tab, KeyModifiers::NONE),
                     ("Esc Close", KeyCode::Esc, KeyModifiers::NONE),
                     ("F1 Help", KeyCode::F(1), KeyModifiers::NONE),
@@ -4629,8 +4634,20 @@ mod tests {
         assert!(!small_text.contains("needle"));
         assert!(!small_text.contains("repl"));
 
-        let (mut term_ok_repl, _) = render_screen(40, 10, &search_hidden);
+        let (mut term_ok_repl, geom_repl) = render_screen(40, 10, &search_hidden);
         let pos_repl = term_ok_repl.backend_mut().get_cursor_position().unwrap();
+        for ch in ['r', 'a'] {
+            let key = KeyEvent::new(KeyCode::Char(ch), KeyModifiers::ALT);
+            let hit = geom_repl
+                .commands
+                .iter()
+                .find(|cmd| cmd.key == key)
+                .unwrap();
+            assert_eq!(hit.area.intersection(Rect::new(0, 0, 40, 10)), hit.area);
+            for field in &geom_repl.fields {
+                assert!(!rects_overlap(hit.area, field.area));
+            }
+        }
         let search_find_focus = Screen {
             panes: &panes,
             active_pane: 1,
@@ -5635,8 +5652,8 @@ mod tests {
         for key in [
             KeyEvent::new(KeyCode::F(1), KeyModifiers::NONE),
             KeyEvent::new(KeyCode::Char('q'), KeyModifiers::CONTROL),
-            KeyEvent::new(KeyCode::F(2), KeyModifiers::NONE),
-            KeyEvent::new(KeyCode::F(10), KeyModifiers::NONE),
+            KeyEvent::new(KeyCode::Char('e'), KeyModifiers::ALT),
+            KeyEvent::new(KeyCode::Down, KeyModifiers::ALT),
         ] {
             assert!(
                 geom_80.commands.iter().any(|cmd| cmd.key == key),

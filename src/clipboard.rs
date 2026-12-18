@@ -135,6 +135,10 @@ pub(crate) struct Clipboard {
     /// Last successfully copied text. Retained even when an external write fails
     /// so the data is never silently lost, and reused by the internal backend.
     internal: String,
+    /// True when Auto fell back to the internal backend. A copy can then still
+    /// reach the terminal clipboard through OSC 52; an explicit `internal`
+    /// choice stays fully in-process.
+    terminal_fallback: bool,
 }
 
 impl Clipboard {
@@ -153,10 +157,22 @@ impl Clipboard {
             }
             ClipboardMode::System => system_backend(&Probe::detect()),
         };
+        let terminal_fallback = forwards_to_terminal(&backend);
         Self {
             backend,
             internal: String::new(),
+            terminal_fallback,
         }
+    }
+
+    /// True when a copy should also be forwarded to the terminal clipboard.
+    pub(crate) fn uses_terminal_fallback(&self) -> bool {
+        self.terminal_fallback
+    }
+
+    /// Last copied text without taking it; paste still needs it in-process.
+    pub(crate) fn internal_text(&self) -> &str {
+        &self.internal
     }
 
     /// Startup/open status fragment naming the actual selected backend.
@@ -233,6 +249,19 @@ impl Clipboard {
         Self {
             backend: Backend::TestRead(bytes),
             internal: String::new(),
+            terminal_fallback: false,
+        }
+    }
+
+    /// Test-only Auto-style fallback whose copies may reach the terminal.
+    #[cfg(test)]
+    pub(crate) fn test_internal_fallback() -> Self {
+        Self {
+            backend: Backend::Internal {
+                reason: "SSH session for privacy",
+            },
+            internal: String::new(),
+            terminal_fallback: true,
         }
     }
 
@@ -242,6 +271,7 @@ impl Clipboard {
         Self {
             backend: Backend::TestWriteFail,
             internal: String::new(),
+            terminal_fallback: false,
         }
     }
 
@@ -273,6 +303,12 @@ impl Clipboard {
             )),
         }
     }
+}
+
+/// Only Auto's internal fallback is mirrored to the terminal; an explicit
+/// `internal` choice must never write clipboard content as a terminal escape.
+fn forwards_to_terminal(backend: &Backend) -> bool {
+    matches!(backend, Backend::Internal { reason } if !reason.is_empty())
 }
 
 /// Sanitized clipboard failure suitable for a status line.
@@ -719,6 +755,23 @@ mod tests {
             Err(Failure::InvalidUtf8)
         ));
         assert_eq!(decode_bytes(Vec::new()).unwrap(), "");
+    }
+
+    #[test]
+    fn only_auto_internal_fallbacks_forward_to_the_terminal() {
+        let fallback = Backend::Internal {
+            reason: "SSH session for privacy",
+        };
+        let explicit = Backend::Internal { reason: "" };
+        let unavailable = Backend::Unavailable {
+            reason: "no WAYLAND_DISPLAY or DISPLAY",
+        };
+        assert!(forwards_to_terminal(&fallback));
+        assert!(!forwards_to_terminal(&explicit));
+        assert!(!forwards_to_terminal(&unavailable));
+        assert!(!forwards_to_terminal(&Backend::X11 {
+            xclip: PathBuf::from("/cb/xclip"),
+        }));
     }
 
     #[test]
